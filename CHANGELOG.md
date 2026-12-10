@@ -18,6 +18,9 @@ Reglas vigentes desde 2026-05-22:
 
 ## [Unreleased]
 
+- Se actualizaron las dependencias de herramientas del frontend observadas por
+  la auditoría y se fijó una versión de OpenTelemetry compatible con FastAPI.
+
 ## [0.3.18] - 27/11/2026
 
 Publicada sobre `f52e1c2a33c0be6f205c8adbcbcae778e4baf35d`.
