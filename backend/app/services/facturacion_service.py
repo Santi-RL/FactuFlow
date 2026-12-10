@@ -3619,6 +3619,15 @@ class FacturacionService:
         self, contexto: ContextoFiscalV1
     ) -> ComprobanteResponse:
         """Consulta la identidad fiscal original con las credenciales del mismo emisor."""
+        cliente = await self.cliente_para_evidencia(contexto)
+        return await cliente.fe_comp_consultar(
+            punto_venta=contexto.punto_venta_numero,
+            tipo_cbte=contexto.tipo_comprobante,
+            numero=contexto.numero_planificado,
+        )
+
+    async def cliente_para_evidencia(self, contexto: ContextoFiscalV1):
+        """Valida la identidad WSFE contra la operación fiscal congelada."""
         empresa = await self._obtener_empresa(contexto.empresa_id)
         if (
             empresa is None
@@ -3631,11 +3640,7 @@ class FacturacionService:
         certificado = await self._obtener_certificado_activo(contexto.empresa_id)
         cliente = await self._obtener_cliente_wsfe(empresa, certificado)
         self._validar_identidad_evidencia(contexto.model_dump(), cliente)
-        return await cliente.fe_comp_consultar(
-            punto_venta=contexto.punto_venta_numero,
-            tipo_cbte=contexto.tipo_comprobante,
-            numero=contexto.numero_planificado,
-        )
+        return cliente
 
     async def _obtener_certificado_activo(self, empresa_id: int) -> Certificado:
         """Obtiene el certificado activo para la empresa y el ambiente actual."""

@@ -575,6 +575,35 @@ grupo como `autorizado_externo` y deje abierta su guarda. Ofrecer la verificaci�
 propia o indicar qué requiere revisión. Una revocación de acceso impide
 consultar o publicar resultados para el operador revocado.
 
+### Reanudación de un sublote con su numeración reservada
+
+Preparar el plan y solicitar el reenvío son acciones distintas. El endpoint
+`plan-reanudacion` verifica en ARCA la secuencia del sublote y coteja los
+comprobantes ya alcanzados con la evidencia del envío original. El plan
+identifica un único rango con una guarda todavía activa y publica su huella,
+fecha fiscal, punto de venta y cantidades. Prepararlo no solicita CAE ni
+modifica los estados del lote.
+
+`reanudar-numeracion-reservada` requiere la aceptación explícita del plan,
+la fecha, el punto de venta y una clave de idempotencia. Si ARCA ya alcanzó
+parte del rango, primero se recuperan y registran sus CAE mediante la
+verificación existente. El reenvío conserva los números y el contenido
+originales del sufijo pendiente. Antes se revalidan la fecha, el límite de
+registros de ARCA, la acreditación RECE, los permisos y el control de
+duplicados. La misma guarda sigue activa al iniciar el reenvío.
+
+La autorización de reenvío se registra en la misma transacción que valida la
+operación bloqueada. En concurrencia, una sola solicitud registra ese evento.
+Si cambia la numeración inmediatamente antes de enviar, se vuelve a la
+verificación por número reservado. Una respuesta ambigua, o una caída antes o
+después de enviar, conserva el estado reconciliable. Repetir la confirmación
+consulta el resultado persistido. Se permite un reenvío por operación original.
+
+El sublote se cierra por el flujo de verificación existente a medida que se
+acreditan los CAE. El remanente acreditado como sin enviar requiere su propia
+selección y confirmación. La reanudación conserva la fecha fiscal congelada
+del sublote y no modifica la fecha del remanente.
+
 ### Aceptación del corte de lotes
 
 | Ensayo previsto con datos sintéticos | Evidencia que debe observarse |

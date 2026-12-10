@@ -379,6 +379,35 @@ class LoteEliminarCompactarRequest(BaseModel):
     motivo: str = Field(..., min_length=3, max_length=500)
 
 
+class PlanReanudacionLote(BaseModel):
+    """Vista previa de solo lectura del sublote que conserva su reserva."""
+
+    lote_id: int
+    operacion_id: int
+    punto_venta: int
+    tipo_comprobante: int
+    fecha_emision: date
+    primer_numero_reservado: int
+    ultimo_numero_reservado: int
+    ultimo_autorizado_arca: int
+    autorizados_coincidentes: int
+    cantidad_por_encima_del_correlativo: int
+    sin_enviar: int
+    huella: str
+    mensaje_confirmacion: str
+
+
+class ConfirmacionReanudacionLote(BaseModel):
+    """Confirmación explícita del plan que puede solicitar CAE."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    huella: str = Field(pattern=r"^[0-9a-f]{64}$")
+    fecha_emision: date
+    punto_venta: int = Field(ge=1, le=99999)
+    acepta_emision: Literal[True]
+
+
 class LoteReconciliacionExternaItem(BaseModel):
     """Datos confirmados de un comprobante emitido fuera de FactuFlow."""
 
