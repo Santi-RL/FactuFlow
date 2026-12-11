@@ -1,6 +1,6 @@
 # Estado aceptado del repositorio
 
-Última revisión: 26/11/2026.
+Última revisión: 11/12/2026.
 
 Estado: VIGENTE.
 
@@ -99,7 +99,8 @@ publicar o desplegar; cada operación conserva su alcance autorizado.
 ## Cómo retomar
 
 1. Revisar estado de Git y sincronía con `origin/main`, preservando cambios ajenos.
-2. Leer `VISION.md`, Ahora 1 del roadmap y el [diseño de coordinación WSAA](pf-09-wsaa-coordinacion-cache-design.md).
+2. Leer `VISION.md`, Ahora 1 del roadmap y la
+   [aceptación del corte de recuperación de lotes](development-portfolio.md#recuperación-de-lotes-de-emisión-masiva).
 3. Usar el [índice de agentes](README.md) para abrir sólo contratos/runbooks
    aplicables; completar el checklist fiscal antes de implementar si corresponde.
 4. No consultar ni modificar producción sin autorización explícita y el
