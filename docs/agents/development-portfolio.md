@@ -1,6 +1,6 @@
 # Portafolio activo de desarrollo
 
-Última revisión: 19/11/2026
+Última revisión: 11/12/2026
 
 Estado: VIGENTE.
 
@@ -42,10 +42,13 @@ la operación productiva.
 | PF-17/PF-13, formato argentino y claridad visible | Cerrado | P3 administrativa | Fechas y números argentinos en formularios, reportes, PDF y ejemplos de plantillas | [Diseño de ambos cortes](pf-17-13-formato-argentino-design.md); precio unitario de facturas y notas implementado |
 | PF-04/PF-17, atribución del ranking | Más adelante | P2 administrativa | Separar ventas sin receptor identificable y evitar atribuirlas al primer nombre | Identidad fiscal por tipo y número, vínculo opcional y lecturas A-03; sin adelantar Ahora/Después |
 | PF-05 | Más adelante | P2 fiscal | Reconstrucción histórica externa opcional, reanudable y con procedencia desde ARCA | PF-04; no bloquea emisión, padrón, notas ni reconciliación local |
-| PF-09 | Ahora 1 | P2 elevable | WSAA coordinado y tickets cifrados; propiedad/rotación de certificados y ambientes | [Contrato WSAA](pf-09-wsaa-coordinacion-cache-design.md); seguridad y migraciones |
-| PF-12 | Ahora 1 | P2 elevable | Constraints y migraciones reversibles para invariantes críticas | Acompaña cortes de dominio; no es migración masiva aislada |
-| PF-14 | Ahora 1 | P2 | Contratos HTTP, errores y concurrencia CRUD coherentes | Consumido por UI, soporte y procesos largos |
-| PF-18/PF-09, padrón | Después 1 | P2 fiscal/administrativa | Situación registral desde ARCA, actualización de clientes, alta de emisores y opción para completar receptores de Excel por CUIT | [Padrón](pf-18-09-padron-clientes-emisores-design.md); WSAA necesario y receptor/preparación comunes |
+| PF-02/PF-13/PF-17, recuperación de lotes | Ahora 1, próxima versión | P1 | Recuperar desde el lote original y seguir la verificación en segundo plano, con un próximo paso comprensible para administración | [Aceptación del corte](#recuperación-de-lotes-de-emisión-masiva) |
+| PF-13/PF-17, plazo y remanente | Después 1 | P1 | Mostrar el plazo y preparar las filas nunca enviadas con otra fecha expresa cuando venza | Recuperación del lote original y validación fiscal común |
+| PF-13/PF-15/PF-17, cierre y rendimiento | Más adelante | P2 | Vincular cada fila resuelta en el historial interno, identificar borradores sustituidos y medir cada etapa | Evidencia de autorización y seguimiento del corte P1 |
+| PF-09 | Ahora 2 | P2 elevable | WSAA coordinado y tickets cifrados; propiedad/rotación de certificados y ambientes | [Contrato WSAA](pf-09-wsaa-coordinacion-cache-design.md); seguridad y migraciones |
+| PF-12 | Ahora 2 | P2 elevable | Constraints y migraciones reversibles para invariantes críticas | Acompaña cortes de dominio; no es migración masiva aislada |
+| PF-14 | Ahora 2 | P2 | Contratos HTTP, errores y concurrencia CRUD coherentes | Consumido por UI, soporte y procesos largos |
+| PF-18/PF-09, padrón | Después 2 | P2 fiscal/administrativa | Situación registral desde ARCA, actualización de clientes, alta de emisores y opción para completar receptores de Excel por CUIT | [Padrón](pf-18-09-padron-clientes-emisores-design.md); WSAA necesario y receptor/preparación comunes |
 | PF-03/PF-04/PF-13, categorías de importes | Más adelante | P2 fiscal | Tasa cero, exento, no gravado, tributos y alícuotas con soporte completo | [Importes/previsualización](pf-03-04-importes-previsualizacion-design.md); PF-04/PF-12 |
 | PF-10 | Más adelante | P2 | Resguardo confirmado, exportaciones y liberación segura de almacenamiento | PF-04, PF-11 y propiedad de artefactos |
 | PF-11/PF-15, automatización posterior | Más adelante | P2 | Backups cifrados automatizados, retención, alertas y recuperación hacia un VPS nuevo | Recuperación operativa; diseño específico al abrir el corte e instalación en el plano de control |
@@ -56,6 +59,34 @@ la operación productiva.
 | PF-18 | Más adelante | P2/P3 | P2: resumen mensual y cronología; P3: ícono de certificado, distribución e integraciones | PF-04/PF-15 para moneda e historia y PF-17 para UX; [dashboard](pf-18-dashboard-mensual-design.md); PF-10/PF-16 para distribución |
 
 ## Trabajo agrupado por línea
+
+### Recuperación de lotes de emisión masiva
+
+- **P1, próxima versión.** Entregar juntos la reanudación desde el lote
+  original y el seguimiento de su verificación. Reutilizar el
+  [contrato de recuperación fiscal](pf-02-04-reconciliacion-integral-design.md#recuperación-moderna-de-lotes)
+  y el [parche de reintentos seguros](pf-13-17-reintentos-seguros-parche.md).
+  Conservar la reserva, la comprobación de duplicados y la confirmación fiscal
+  del tramo. Preparar el resto en paralelo y habilitar su envío solo cuando
+  la evidencia permita continuar.
+- **Aceptación para administración.** Tras una interrupción, la persona puede
+  retomar desde la lista o el detalle del mismo lote. Allí ve qué ocurrió,
+  cuántos comprobantes se autorizaron, cuántos están por verificar, cuántos
+  se rechazaron y cuántos faltan enviar. Según el estado, puede consultar el
+  avance, revisar lo pendiente o confirmar el siguiente tramo habilitado.
+  Conservar el motivo técnico en el historial de soporte y expresar el
+  mensaje visible en lenguaje administrativo.
+- **Aceptación operativa.** Probar con ARCA simulada una reserva mayor que el
+  límite vigente, una respuesta interrumpida tras autorizar y la reanudación
+  después de recargar. Cada CAE recuperado se registra una sola vez y la
+  aplicación muestra el mismo avance al volver al lote.
+- **Después, P1.** Probar el cambio de día mientras el lote espera en la cola.
+  El nuevo envío requiere confirmación de la fecha para la selección de filas
+  nunca enviadas. Preservar período de servicio y vincular el nuevo intento
+  con el origen.
+- **Más adelante, P2.** Mantener el motivo original y la referencia al
+  comprobante resolutivo en el historial interno del lote. Desglosar los tiempos
+  de cola, preparación, ARCA y persistencia para orientar la optimización.
 
 ### PF-11/PF-15
 
@@ -126,7 +157,7 @@ la operación productiva.
   El corte P1 cerrado corrige tasas convertidas a cero y diferencias de revisión sin
   cambiar redondeos; la ampliación P2 cubre categorías hasta PDF e informes.
   Preparación individual y muestra Excel comparten autoridad decimal.
-- PF-18/PF-09, P2, Después 1: [padrón para clientes y emisores](pf-18-09-padron-clientes-emisores-design.md).
+- PF-18/PF-09, P2, Después 2: [padrón para clientes y emisores](pf-18-09-padron-clientes-emisores-design.md).
   ARCA acredita situación registral en una consulta fechada; deduplicar/agrupar,
   renovar anticipadamente y emitir con snapshot. En Excel, completar razón
   social/nombre y condición registral sólo al elegir la opción por archivo,
@@ -364,8 +395,9 @@ se integra por su propio contrato y checks. No se exige cerrar todos los P1 en
 una única unidad ni se bloquea una reparación esperando su propio resultado.
 Los cortes de notas individuales y descarga directa/ZIP tienen contratos
 implementados; su publicación se consulta en sus dossiers y su operación en el
-plano de control. Ahora 1 abarca WSAA y los contratos de plataforma necesarios.
-Después sigue el padrón para clientes y emisores. La historia externa PF-05
+plano de control. Ahora 1 une recuperación y verificación de lotes para la
+próxima versión. Luego siguen WSAA y los contratos de plataforma. Después se
+abordan el plazo fiscal del remanente y el padrón. La historia externa PF-05
 permanece Más adelante y no bloquea estos consumidores. El constructor y las categorías
 completas son P2. El orden autoritativo está en el roadmap.
 El parche RG 5616 cerrado se

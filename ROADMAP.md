@@ -1,6 +1,6 @@
 # Roadmap de FactuFlow
 
-Última revisión: 26/11/2026
+Última revisión: 11/12/2026
 
 Estado: VIGENTE.
 
@@ -53,7 +53,25 @@ y el [flujo de producción](docs/agents/production-workflow.md). La operación
 productiva se acredita en su plano de control; no repetir operaciones cerradas
 por un handoff anterior ni exigir completar iniciativas ajenas al rango aceptado.
 
-### 1. PF-09/PF-12/PF-14 — contratos e invariantes de plataforma
+### 1. PF-02/PF-13/PF-17 — recuperación de lotes de emisión masiva
+
+**Prioridad:** P1 para la próxima versión. Los dos resultados se entregan juntos.
+
+1. **Recuperar desde el lote original.** Distinguir comprobantes autorizados,
+   rechazados, con autorización por verificar y sin enviar. Permitir preparar
+   el remanente mientras se verifica el envío anterior y confirmar la
+   reanudación segura por tramos con su numeración y el límite vigente de ARCA.
+2. **Verificar en segundo plano.** Guardar los CAE por grupos de comprobantes
+   y recuperar el avance al volver al lote, incluso después de una desconexión.
+   Conservar el motivo original y el rango afectado en el historial de soporte.
+
+**Criterio de aceptación.** Una persona administrativa puede entender qué pasó,
+qué comprobantes están afectados, qué está haciendo FactuFlow y cómo retomar el
+trabajo desde el lote. La pantalla indica la acción disponible o explica qué se
+está verificando mientras corresponde esperar. Consultar el
+[alcance y la aceptación](docs/agents/development-portfolio.md#recuperación-de-lotes-de-emisión-masiva).
+
+### 2. PF-09/PF-12/PF-14 — contratos e invariantes de plataforma
 
 **Prioridad:** P2, elevable por evidencia.
 
@@ -65,7 +83,15 @@ cortes de dominio; no exigir terminar toda la plataforma para un consumidor.
 
 ## Después
 
-### 1. PF-18/PF-09 — padrón de clientes y alta de emisores
+### 1. PF-13/PF-17 — plazo fiscal de emisión y recuperación del remanente
+
+**Prioridad:** P1. Mostrar el plazo en hora argentina y el estado de la cola
+antes de confirmar. Revalidar el plazo antes de solicitar CAE. Si vence,
+preparar solo las filas nunca enviadas con una nueva fecha confirmada, conservar
+el período de servicio y registrar el vínculo de origen. Depende del corte P1
+de recuperación del lote original.
+
+### 2. PF-18/PF-09 — padrón de clientes y alta de emisores
 
 **Prioridad:** P2 fiscal y administrativa. Consultar ARCA para completar datos
 por CUIT y detectar cambios de régimen; conservar fuente y fecha de verificación.
@@ -136,6 +162,10 @@ operativos confirmados:
   parciales, su progreso y la recuperación de reservas terminales están cubiertos
   por el [contrato del parche cerrado](docs/agents/pf-13-17-reintentos-seguros-parche.md). Alcance restante en el
   [portafolio](docs/agents/development-portfolio.md).
+- **PF-13/PF-15/PF-17 — cierre por fila y rendimiento, P2:** registrar en el
+  historial interno qué factura autorizada resolvió cada fila y marcar los
+  borradores sustituidos. Medir por separado cola, preparación, respuesta de
+  ARCA y persistencia. Reutilizar la conciliación y el seguimiento del corte P1.
 - **PF-17 — claridad del documento del receptor, P3:** mostrar «Sin identificar»
   cuando se acredite el tipo documental 99. Conservar nombre y condición IVA
   por separado, sin inferir consumidor final por falta de documento. Si la
