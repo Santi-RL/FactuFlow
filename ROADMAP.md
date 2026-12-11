@@ -57,6 +57,11 @@ por un handoff anterior ni exigir completar iniciativas ajenas al rango aceptado
 
 **Prioridad:** P1 para la próxima versión. Los dos resultados se entregan juntos.
 
+**Continuidad en producción.** Mantener los parches de recuperación en
+producción hasta que los reemplace la próxima versión. Antes de desplegar esa
+versión, integrar los parches en `main` como base del corte P1 y verificar el
+recorrido completo de recuperación.
+
 1. **Recuperar desde el lote original.** Distinguir comprobantes autorizados,
    rechazados, con autorización por verificar y sin enviar. Permitir preparar
    el remanente mientras se verifica el envío anterior y confirmar la
