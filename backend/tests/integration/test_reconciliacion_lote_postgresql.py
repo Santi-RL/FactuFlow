@@ -55,12 +55,16 @@ class ArcaLote:
         self.consultas = []
         self.cruce = asyncio.Event()
         self.barrera = set()
+        self.limite_por_solicitud = 2
 
     async def fe_param_get_ptos_venta(self):
         return [SimpleNamespace(numero=5, bloqueado="N", emision_tipo="CAE")]
 
     async def fe_comp_ultimo_autorizado(self, *_):
         return len(self.enviados)
+
+    async def fe_comp_tot_x_request(self):
+        return self.limite_por_solicitud
 
     async def fe_cae_solicitar_lote(self, solicitudes):
         assert len(self.enviados) < 3, "La recuperación volvió a solicitar CAE"
@@ -85,7 +89,7 @@ class ArcaLote:
             if len(self.consultas) >= 2:
                 self.cruce.set()
             await asyncio.wait_for(self.cruce.wait(), 10)
-        if numero == 3 and not self.habilitado_c:
+        if numero not in self.enviados or (numero == 3 and not self.habilitado_c):
             raise ArcaServiceError("Resultado inconcluso", codigo="602")
         original = self.enviados[numero]
         assert (punto_venta, tipo_cbte) == (original.punto_venta, original.tipo_cbte)
@@ -291,13 +295,8 @@ async def test_dos_operadores_no_reenvian_el_mismo_rango(monkeypatch):
         async with factory() as db:
             wsfe, params, _ = await preparar(db, monkeypatch)
             originales = {n: wsfe.enviados.pop(n) for n in (2, 3)}
+            wsfe.limite_por_solicitud = 1
             plan = await ReconciliacionLoteService(db).preparar_reanudacion(*params)
-        confirmacion = ConfirmacionReanudacionLote(
-            huella=plan.huella,
-            fecha_emision=plan.fecha_emision,
-            punto_venta=plan.punto_venta,
-            acepta_emision=True,
-        )
         ambos = asyncio.Event()
         consultas_capacidad = 0
         envios = []
@@ -308,14 +307,17 @@ async def test_dos_operadores_no_reenvian_el_mismo_rango(monkeypatch):
             if consultas_capacidad == 2:
                 ambos.set()
             await asyncio.wait_for(ambos.wait(), 15)
-            return 2
+            return 1
 
         async def verificar_punto(_self, **_):
             return None
 
         async def enviar(solicitudes):
             material = {s.cbte_desde: s for s in solicitudes}
-            assert material == originales
+            assert len(material) == 1
+            for numero, solicitud in material.items():
+                assert solicitud == originales[numero]
+                assert numero not in wsfe.enviados
             envios.append(list(material))
             wsfe.enviados.update(material)
             wsfe.habilitado_c = True
@@ -327,15 +329,36 @@ async def test_dos_operadores_no_reenvian_el_mismo_rango(monkeypatch):
             PuntosVentaArcaService, "asegurar_comprobacion_reciente", verificar_punto
         )
 
-        async def reanudar():
+        async def reanudar(confirmacion, clave):
             async with factory() as db:
                 return await ReconciliacionLoteService(
                     db
-                ).reanudar_numeracion_reservada(*params, confirmacion, "misma-clave")
+                ).reanudar_numeracion_reservada(*params, confirmacion, clave)
 
-        await asyncio.wait_for(asyncio.gather(reanudar(), reanudar()), 30)
-        assert envios == [[2, 3]]
-        assert (await reanudar()).autorizados == 3
+        async def carrera(plan, clave):
+            nonlocal consultas_capacidad
+            ambos.clear()
+            consultas_capacidad = 0
+            confirmacion = ConfirmacionReanudacionLote(
+                huella=plan.huella,
+                fecha_emision=plan.fecha_emision,
+                punto_venta=plan.punto_venta,
+                acepta_emision=True,
+            )
+            await asyncio.wait_for(
+                asyncio.gather(
+                    reanudar(confirmacion, clave), reanudar(confirmacion, clave)
+                ),
+                30,
+            )
+            return await reanudar(confirmacion, clave)
+
+        assert (await carrera(plan, "tramo-uno")).autorizados == 2
+        assert envios == [[2]]
+        async with factory() as db:
+            plan = await ReconciliacionLoteService(db).preparar_reanudacion(*params)
+        assert (await carrera(plan, "tramo-dos")).autorizados == 3
+        assert envios == [[2], [3]]
         async with factory() as db:
             assert await db.scalar(select(func.count(Comprobante.id))) == 3
             assert set(await db.scalars(select(Guarda.fase))) == {"cerrada_terminal"}

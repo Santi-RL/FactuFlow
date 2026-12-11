@@ -836,6 +836,8 @@ GET /api/lotes-comprobantes/{lote_id}/coincidencias
 GET /api/lotes-comprobantes/{lote_id}
 GET /api/lotes-comprobantes/{lote_id}/resultados
 GET /api/lotes-comprobantes/{lote_id}/archivo-observado
+GET /api/lotes-comprobantes/{lote_id}/plan-reanudacion
+POST /api/lotes-comprobantes/{lote_id}/reanudar-numeracion-reservada
 ```
 
 El flujo correcto es validar primero el Excel y procesar solo cuando el usuario
@@ -852,6 +854,15 @@ autorizados, pendientes, rechazados y sin enviar de la selección completa.
 Cada recuperación se publica en su propia transacción. El detalle paginado
 identifica con `verificacion_propia` los grupos excluidos de la reconciliación
 externa. Un cambio de operación o una selección no verificable devuelve 409.
+
+Las dos rutas de reanudación reciben el parámetro `operacion_id`. El plan
+distingue el rango reservado completo del próximo tramo, delimitado por
+`primer_numero_a_enviar` y `ultimo_numero_a_enviar` según la capacidad de
+ARCA. La confirmación envía `huella`, `fecha_emision`, `punto_venta` y
+`acepta_emision: true` con una `X-Idempotency-Key` por tramo. La respuesta usa el
+contrato de `verificar-estado`. El cliente debe verificar todos los CAE de un
+tramo y obtener un plan nuevo antes de confirmar el siguiente. Una respuesta
+incierta conserva la guarda de la operación.
 
 Para el ciclo de polling de un lote activo, usar
 `GET /api/lotes-comprobantes/{lote_id}/seguimiento`. Es una allowlist mínima:

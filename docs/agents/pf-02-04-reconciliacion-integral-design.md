@@ -581,23 +581,31 @@ Preparar el plan y solicitar el reenvío son acciones distintas. El endpoint
 `plan-reanudacion` verifica en ARCA la secuencia del sublote y coteja los
 comprobantes ya alcanzados con la evidencia del envío original. El plan
 identifica un único rango con una guarda todavía activa y publica su huella,
-fecha fiscal, punto de venta y cantidades. Prepararlo no solicita CAE ni
-modifica los estados del lote.
+fecha fiscal, punto de venta y cantidades. `FECompTotXRequest` delimita el
+primer tramo pendiente, que queda incluido en la huella del plan. Si ARCA no
+informa una capacidad válida, el plan queda bloqueado. Prepararlo no solicita
+CAE ni modifica los estados del lote.
 
 `reanudar-numeracion-reservada` requiere la aceptación explícita del plan,
 la fecha, el punto de venta y una clave de idempotencia. Si ARCA ya alcanzó
 parte del rango, primero se recuperan y registran sus CAE mediante la
 verificación existente. El reenvío conserva los números y el contenido
-originales del sufijo pendiente. Antes se revalidan la fecha, el límite de
+originales del tramo pendiente. Antes se revalidan la fecha, el límite de
 registros de ARCA, la acreditación RECE, los permisos y el control de
 duplicados. La misma guarda sigue activa al iniciar el reenvío.
 
-La autorización de reenvío se registra en la misma transacción que valida la
-operación bloqueada. En concurrencia, una sola solicitud registra ese evento.
+Cada autorización de reenvío se registra con su tramo en la misma transacción
+que valida la operación bloqueada. En concurrencia, una sola solicitud registra
+ese evento para los mismos números.
 Si cambia la numeración inmediatamente antes de enviar, se vuelve a la
 verificación por número reservado. Una respuesta ambigua, o una caída antes o
 después de enviar, conserva el estado reconciliable. Repetir la confirmación
-consulta el resultado persistido. Se permite un reenvío por operación original.
+consulta el resultado persistido. La misma clave con un plan distinto devuelve
+conflicto. Un tramo siguiente requiere una confirmación nueva y los CAE
+verificados y registrados de todos los tramos anteriores. La consulta del nuevo
+plan compara el correlativo con los comprobantes ya cotejados y consulta por
+número los que aún necesitan verificación. La guarda original sigue activa
+hasta reconciliar toda la reserva.
 
 El sublote se cierra por el flujo de verificación existente a medida que se
 acreditan los CAE. El remanente acreditado como sin enviar requiere su propia

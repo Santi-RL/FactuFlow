@@ -392,6 +392,8 @@ class PlanReanudacionLote(BaseModel):
     ultimo_autorizado_arca: int
     autorizados_coincidentes: int
     cantidad_por_encima_del_correlativo: int
+    primer_numero_a_enviar: int | None
+    ultimo_numero_a_enviar: int | None
     sin_enviar: int
     huella: str
     mensaje_confirmacion: str

@@ -18,6 +18,9 @@ Reglas vigentes desde 2026-05-22:
 
 ## [Unreleased]
 
+- La reanudación de lotes conserva la numeración reservada y ajusta cada envío
+  a la capacidad vigente de ARCA. El tramo siguiente se habilita después de
+  verificar los CAE del anterior.
 - Se actualizaron las dependencias de herramientas del frontend observadas por
   la auditoría y se fijó una versión de OpenTelemetry compatible con FastAPI.
 

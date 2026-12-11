@@ -33,6 +33,7 @@ async def test_plan_reanudacion_conserva_rango_y_no_envia(db_session, monkeypatc
     assert plan.ultimo_autorizado_arca == 1
     assert plan.autorizados_coincidentes == 0
     assert plan.cantidad_por_encima_del_correlativo == 2
+    assert (plan.primer_numero_a_enviar, plan.ultimo_numero_a_enviar) == (2, 3)
     assert plan.sin_enviar == 1
     assert plan.huella == (await servicio.preparar_reanudacion(*params)).huella
     assert list(wsfe.enviados) == [1]
@@ -123,11 +124,97 @@ async def test_reanudacion_conserva_payload_y_recupera_si_se_pierde_respuesta(
         await servicio.reanudar_numeracion_reservada(*params, confirmacion, "clave")
         == resultado
     )
-    with pytest.raises(LoteComprobanteConflictoError, match="Ya hay una reanudación"):
+    with pytest.raises(LoteComprobanteConflictoError, match="sublote reservado"):
         await servicio.reanudar_numeracion_reservada(
             *params, confirmacion, "otra-clave"
         )
     assert solicitudes_enviadas == [2, 3]
+
+
+async def test_siguiente_tramo_exige_verificar_todo_el_envio_anterior(
+    db_session, monkeypatch
+):
+    wsfe, params, _ = await preparar(db_session, monkeypatch)
+    originales = {n: wsfe.enviados.pop(n) for n in (2, 3)}
+    envios = []
+    consultar = wsfe.fe_comp_consultar
+    consulta_de_primer_tramo_disponible = False
+
+    async def consultar_tramo(**campos):
+        if campos["numero"] == 2 and not consulta_de_primer_tramo_disponible:
+            raise ArcaConnectionError("Consulta del primer tramo demorada")
+        return await consultar(**campos)
+
+    async def enviar(solicitudes):
+        assert len(solicitudes) == 1
+        solicitud = solicitudes[0]
+        numero = solicitud.cbte_desde
+        assert numero not in wsfe.enviados
+        assert solicitud == originales[numero]
+        wsfe.enviados[numero] = solicitud
+        envios.append(numero)
+        raise ArcaConnectionError("Respuesta perdida después de autorizar")
+
+    async def verificar_punto(_self, **_):
+        return None
+
+    def confirmar(plan):
+        return ConfirmacionReanudacionLote(
+            huella=plan.huella,
+            fecha_emision=plan.fecha_emision,
+            punto_venta=plan.punto_venta,
+            acepta_emision=True,
+        )
+
+    servicio = ReconciliacionLoteService(db_session)
+    anterior = confirmar(await servicio.preparar_reanudacion(*params))
+    wsfe.limite_por_solicitud = 1
+    wsfe.habilitado_c = True
+    monkeypatch.setattr(wsfe, "fe_comp_consultar", consultar_tramo)
+    monkeypatch.setattr(wsfe, "fe_cae_solicitar_lote", enviar)
+    monkeypatch.setattr(
+        PuntosVentaArcaService, "asegurar_comprobacion_reciente", verificar_punto
+    )
+    with pytest.raises(LoteComprobanteConflictoError, match="Volvé a confirmar"):
+        await servicio.reanudar_numeracion_reservada(*params, anterior, "plan-viejo")
+    assert envios == []
+
+    plan = await servicio.preparar_reanudacion(*params)
+    assert (plan.primer_numero_a_enviar, plan.ultimo_numero_a_enviar) == (2, 2)
+    primero = confirmar(plan)
+    resultado = await servicio.reanudar_numeracion_reservada(
+        *params, primero, "primer-tramo"
+    )
+    assert resultado.autorizados == 1
+    assert envios == [2]
+    assert "requiere_reconciliacion" in set(
+        await db_session.scalars(select(Guarda.fase))
+    )
+    with pytest.raises(LoteComprobanteConflictoError, match="Verificá su resultado"):
+        await servicio.preparar_reanudacion(*params)
+    assert (
+        await servicio.reanudar_numeracion_reservada(*params, primero, "primer-tramo")
+    ).pendientes == 2
+
+    consulta_de_primer_tramo_disponible = True
+    assert (await servicio.verificar(*params)).autorizados == 2
+    consultas = list(wsfe.consultas)
+    plan = await servicio.preparar_reanudacion(*params)
+    assert (plan.primer_numero_a_enviar, plan.ultimo_numero_a_enviar) == (3, 3)
+    assert wsfe.consultas == consultas
+    segundo = confirmar(plan)
+    with pytest.raises(LoteComprobanteConflictoError, match="esa clave"):
+        await servicio.reanudar_numeracion_reservada(*params, segundo, "primer-tramo")
+    resultado = await servicio.reanudar_numeracion_reservada(
+        *params, segundo, "segundo-tramo"
+    )
+    assert envios == [2, 3]
+    assert (resultado.autorizados, resultado.pendientes, resultado.sin_enviar) == (
+        3,
+        0,
+        1,
+    )
+    assert await db_session.scalar(select(func.count(Comprobante.id))) == 3
 
 
 @pytest.mark.parametrize(

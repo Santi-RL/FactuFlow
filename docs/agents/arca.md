@@ -719,6 +719,9 @@ fecha explícita, duplicados, idempotencia y reconciliación.
 - Si `FECompTotXRequest` falla o no devuelve `RegXReq`, FactuFlow no hace prueba
   y error: degrada al flujo unitario existente y muestra un aviso persistente
   en el lote.
+- En una reanudación con reserva vigente, `RegXReq` delimita el tramo que se
+  confirma. Si falta una capacidad válida, la reserva queda bloqueada. Los CAE
+  del tramo confirmado deben verificarse antes de habilitar el siguiente.
 - Las respuestas de un sublote se ordenan y validan por `CbteDesde`, no por la
   posición del detalle devuelto por ARCA. La cantidad y el conjunto de números
   deben coincidir exactamente con lo solicitado; cualquier diferencia vuelve el
