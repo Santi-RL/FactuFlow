@@ -847,11 +847,14 @@ lotes chicos, para mostrar progreso real por polling.
 
 El resumen incluye `verificacion` cuando el emisor activo tiene una operación
 inmovilizada con evidencia recuperable. `POST /api/lotes-comprobantes/{lote_id}/verificar-estado`
-recibe `operacion_id` y el cursor opcional `despues`. Consulta hasta cinco grupos
-por identidad original mediante `FECompConsultar`. Devuelve los totales de
+recibe `operacion_id`, el cursor opcional `despues` y `limite` entre 1 y 25
+(5 por defecto). Consulta cada grupo por identidad original mediante
+`FECompConsultar`. Devuelve los totales de
 autorizados, pendientes, rechazados y sin enviar de la selección completa.
 `siguiente` permite continuar y un recorrido nuevo vuelve sobre los pendientes.
-Cada recuperación se publica en su propia transacción. El detalle paginado
+Los CAE cotejados en una página se publican juntos bajo el bloqueo de la
+operación. Un conflicto al vincular un comprobante vuelve a aplicar los cotejos
+por separado para aislarlo. El detalle paginado
 identifica con `verificacion_propia` los grupos excluidos de la reconciliación
 externa. Un cambio de operación o una selección no verificable devuelve 409.
 

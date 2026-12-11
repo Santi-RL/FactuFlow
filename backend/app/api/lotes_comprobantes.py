@@ -86,7 +86,11 @@ from app.services.lote_comprobantes_service import (
     OpcionesFechasLote,
     OpcionesPuntoVentaLote,
 )
-from app.services.reconciliacion_lote_service import ReconciliacionLoteService
+from app.services.reconciliacion_lote_service import (
+    MAX_POR_CONSULTA,
+    POR_CONSULTA,
+    ReconciliacionLoteService,
+)
 from app.services.lote_worker import ensure_lote_worker_running
 from app.services.idempotencia_fiscal_service import (
     CreacionOperacionAmbiguaError,
@@ -2131,6 +2135,7 @@ async def verificar_estado_lote(
     lote_id: int,
     operacion_id: int = Query(..., gt=0),
     despues: int = Query(0, ge=0),
+    limite: int = Query(POR_CONSULTA, ge=1, le=MAX_POR_CONSULTA),
     db: AsyncSession = Depends(get_db),
     current_user: Usuario = Depends(get_current_empresa_user),
     empresa_activa_id: int = Depends(get_current_empresa_id),
@@ -2138,7 +2143,12 @@ async def verificar_estado_lote(
     """Consulta una porción de la operación inmovilizada y conserva su avance."""
     try:
         return await ReconciliacionLoteService(db).verificar(
-            lote_id, empresa_activa_id, current_user.id, operacion_id, despues
+            lote_id,
+            empresa_activa_id,
+            current_user.id,
+            operacion_id,
+            despues,
+            limite=limite,
         )
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc

@@ -278,14 +278,58 @@ async def test_conserva_evidencia_ante_fallo_de_recuperacion(
     assert len(wsfe.enviados) == 3
 
 
+@pytest.mark.parametrize("conflicto", [False, True])
+async def test_verifica_pagina_bajo_un_bloqueo_y_aisla_conflicto_local(
+    db_session, monkeypatch, conflicto
+):
+    wsfe, params, ids = await preparar(db_session, monkeypatch)
+    wsfe.habilitado_c = True
+    servicio = ReconciliacionLoteService(db_session)
+    cargar = servicio._grafo
+    recuperar = servicio._recuperar
+    bloqueos = []
+
+    async def cargar_grafo(*args, bloquear=False):
+        if bloquear:
+            bloqueos.append(True)
+        return await cargar(*args, bloquear=bloquear)
+
+    async def recuperar_grupo(grafo, gid, *args):
+        if conflicto and gid == ids[2]:
+            return False
+        return await recuperar(grafo, gid, *args)
+
+    monkeypatch.setattr(servicio, "_grafo", cargar_grafo)
+    monkeypatch.setattr(servicio, "_recuperar", recuperar_grupo)
+    resultado = await servicio.verificar(*params, limite=25)
+    assert wsfe.consultas == [2, 3]
+    assert len(wsfe.enviados) == 3
+    assert resultado.sin_enviar == 1
+    assert (resultado.autorizados, resultado.pendientes) == (
+        (2, 1) if conflicto else (3, 0)
+    )
+    assert await db_session.scalar(select(func.count(Comprobante.id))) == (
+        2 if conflicto else 3
+    )
+    assert len(bloqueos) == (4 if conflicto else 1)
+
+
 async def test_api_recupera_pdf_e_informes_con_otra_fila_pendiente(
     db_session, client, admin_auth_headers, monkeypatch
 ):
     wsfe, (lote_id, empresa_id, _, op_id), ids = await preparar(db_session, monkeypatch)
     headers = {**admin_auth_headers, "X-Empresa-Id": str(empresa_id)}
     ruta = f"/api/lotes-comprobantes/{lote_id}"
+    fuera_de_limite = await client.post(
+        ruta + "/verificar-estado",
+        params={"operacion_id": op_id, "limite": 26},
+        headers=headers,
+    )
+    assert fuera_de_limite.status_code == 422
     verificada = await client.post(
-        ruta + "/verificar-estado", params={"operacion_id": op_id}, headers=headers
+        ruta + "/verificar-estado",
+        params={"operacion_id": op_id, "limite": 25},
+        headers=headers,
     )
     assert verificada.status_code == 200, verificada.text
     assert verificada.json()["pendientes"] == 1

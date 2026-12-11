@@ -70,6 +70,7 @@ SIN_ENVIAR = (
     "Sin enviar. Podés seleccionarlo en un nuevo reintento con confirmación fiscal."
 )
 POR_CONSULTA = 5
+MAX_POR_CONSULTA = 25
 REANUDACION_CONFIRMADA = "reanudacion_numeracion_reservada_confirmada"
 
 
@@ -961,7 +962,16 @@ class ReconciliacionLoteService:
                 )
         return verificados
 
-    async def verificar(self, lote_id, empresa_id, usuario_id, op_id, despues=0):
+    async def verificar(
+        self,
+        lote_id,
+        empresa_id,
+        usuario_id,
+        op_id,
+        despues=0,
+        *,
+        limite: int = POR_CONSULTA,
+    ):
         await self._acceso(usuario_id, empresa_id)
         grafo = await self._grafo(lote_id, empresa_id, op_id)
         if grafo is None:
@@ -973,11 +983,12 @@ class ReconciliacionLoteService:
             and not grafo.autorizado(grafo.grupos[gid])
             and not grafo.rechazado(grafo.grupos[gid])
         ]
-        pagina = candidatos[:POR_CONSULTA]
+        pagina = candidatos[:limite]
         siguiente = pagina[-1] if len(candidatos) > len(pagina) else None
         # El rollback expira los objetos ORM. Conservar sólo los sobres inmutables.
         consultas = [(gid, grafo.candidato(gid)) for gid in pagina]
         await self.db.rollback()
+        confirmaciones = []
         for gid, candidato in consultas:
             if candidato is None:
                 continue
@@ -986,10 +997,17 @@ class ReconciliacionLoteService:
             confirmado = await consultar_autorizacion_coincidente(self.db, evidencia)
             await self.db.rollback()
             if confirmado:
+                confirmaciones.append((gid, huella, confirmado))
+        publicado = await self._publicar(
+            lote_id, empresa_id, usuario_id, op_id, confirmaciones
+        )
+        if publicado is False:
+            # Aislar el conflicto local sin repetir las consultas a ARCA.
+            for confirmacion in confirmaciones:
                 await self._publicar(
-                    lote_id, empresa_id, usuario_id, op_id, gid, huella, confirmado
+                    lote_id, empresa_id, usuario_id, op_id, [confirmacion]
                 )
-        await self._publicar(lote_id, empresa_id, usuario_id, op_id)
+            await self._publicar(lote_id, empresa_id, usuario_id, op_id, [])
         resumen = await self._releer(lote_id, empresa_id, usuario_id, op_id)
         resumen.siguiente = siguiente if resumen.pendientes else None
         return resumen
@@ -1033,25 +1051,25 @@ class ReconciliacionLoteService:
         empresa_id,
         usuario_id,
         op_id,
-        gid=None,
-        huella=None,
-        confirmado=None,
-    ):
+        confirmaciones: list[tuple[int, str, tuple[str, date]]],
+    ) -> bool | None:
+        """Publica una página en una transacción o indica un conflicto local."""
         try:
             grafo = await self._grafo(lote_id, empresa_id, op_id, bloquear=True)
             await self._acceso(usuario_id, empresa_id, publicar=True)
             if grafo is None:
                 return
-            if gid is not None:
+            for gid, huella, confirmado in confirmaciones:
                 candidato = grafo.candidato(gid)
                 if not candidato or candidato[1] != huella:
-                    return
+                    continue
                 if not await self._recuperar(
                     grafo, gid, candidato[0], confirmado, usuario_id
                 ):
-                    return
+                    return False
             await self._cerrar(grafo, usuario_id)
             await self.db.commit()
+            return True
         except (
             IntegrityError,
             ElegibilidadReceError,

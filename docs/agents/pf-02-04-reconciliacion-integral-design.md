@@ -624,7 +624,13 @@ del sublote y no modifica la fecha del remanente.
 
 ### Operación y retorno
 
-La API limita cada recorrido a cinco grupos por llamada. El evento
+La API consulta cinco grupos por defecto y admite hasta 25 por llamada con
+`limite`. Las consultas a ARCA ocurren sin sostener un bloqueo. Al publicar,
+se vuelven a validar los permisos, la identidad y la huella de cada intento
+bajo un solo bloqueo de la operación. Si un comprobante presenta un conflicto
+local de contenido, se revierte la página y se aíslan sus publicaciones
+individuales usando los cotejos ya obtenidos. Un commit ambiguo se comprueba
+releyendo el estado. El evento
 `frontera_envio_lote` conserva la partición de la selección en el mismo cierre
 que inmoviliza el envío. Los comprobantes recuperados utilizan los modelos,
 ítems y vínculos históricos existentes. El esquema de almacenamiento se conserva.

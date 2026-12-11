@@ -18,6 +18,8 @@ Reglas vigentes desde 2026-05-22:
 
 ## [Unreleased]
 
+- La conciliación registra juntos los CAE comprobados en cada página y reduce
+  las esperas por bloqueo en lotes grandes.
 - La reanudación de lotes conserva la numeración reservada y ajusta cada envío
   a la capacidad vigente de ARCA. El tramo siguiente se habilita después de
   verificar los CAE del anterior.
