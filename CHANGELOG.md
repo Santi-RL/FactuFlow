@@ -18,6 +18,10 @@ Reglas vigentes desde 2026-05-22:
 
 ## [Unreleased]
 
+- Las facturas y notas de crédito y débito B y C a consumidor final incluyen
+  las leyendas de CABA y de la provincia de Buenos Aires que correspondan.
+  El PDF las muestra debajo de los totales y antes del QR.
+
 ## [0.3.18] - 27/11/2026
 
 Publicada sobre `f52e1c2a33c0be6f205c8adbcbcae778e4baf35d`.

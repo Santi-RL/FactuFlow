@@ -18,6 +18,11 @@ from weasyprint.urls import URLFetcher, URLFetcherResponse
 
 from app.models.comprobante import Comprobante
 from app.core.precio_visible import precio_unitario_visible
+from app.core.leyendas_consumidor import (
+    jurisdiccion_domicilio,
+    jurisdiccion_provincia,
+    leyendas_consumidor,
+)
 from app.core.fiscal_storage import decimal_json_dumps, sum_decimals
 from app.models.empresa import Empresa
 from app.schemas.lectura_historica import LecturaHistorica
@@ -114,6 +119,9 @@ class PDFService:
         cliente = self._get_receptor_pdf(comprobante)
         receptor_display = self._get_receptor_display(cliente)
         datos = {
+            "leyendas_consumidor": self._leyendas_consumidor(
+                comprobante, cliente, lectura
+            ),
             "comprobante": comprobante,
             "empresa": empresa,
             "cliente": cliente,
@@ -365,6 +373,28 @@ class PDFService:
             "tipoCodAut": "E",  # E = CAE
             "codAut": int(comprobante.cae) if comprobante.cae else 0,
         }
+
+    def _leyendas_consumidor(self, comprobante, cliente, lectura):
+        condicion = self._get_snapshot_str(comprobante, "receptor_condicion_iva")
+        zonas = lectura.jurisdicciones_pdf
+        # Sólo si el PDF antiguo ya usa la ficha. El valor de presentación
+        # por defecto de un snapshot incompleto nunca acredita consumo final.
+        if (
+            lectura.cobertura == "ausente"
+            and not self._get_snapshot_str(comprobante, "receptor_razon_social")
+            and cliente is not None
+            and getattr(cliente, "empresa_id", None) is not None
+            and cliente.empresa_id == getattr(comprobante, "empresa_id", None)
+        ):
+            condicion = condicion or self._get_snapshot_str(cliente, "condicion_iva")
+            if zonas.receptor is None:
+                receptor = jurisdiccion_domicilio(
+                    getattr(cliente, "domicilio", None)
+                ) or jurisdiccion_provincia(getattr(cliente, "provincia", None))
+                zonas = zonas.model_copy(update={"receptor": receptor})
+        return leyendas_consumidor(
+            comprobante.tipo_comprobante, condicion, comprobante.fecha_emision, zonas
+        )
 
     def _get_receptor_pdf(self, comprobante: Comprobante):
         """Devuelve un objeto simple con el snapshot del receptor para el PDF."""

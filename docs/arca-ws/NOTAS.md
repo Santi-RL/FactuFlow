@@ -89,6 +89,8 @@ Fallas posteriores al envío conservan reconciliación. Consultar el
   `ver`, `fecha`, `cuit`, `ptoVta`, `tipoCmp`, `nroCmp`, `importe`, `moneda`,
   `ctz`, `tipoDocRec`, `nroDocRec`, `tipoCodAut`, `codAut`.
 - La verificación correcta es por webservice, usando `FECompConsultar`.
+- El 147 de CABA y el 148 de PBA son [leyendas del PDF](../agents/pf-04-pdf-representacion-fiscal-design.md#orientación-al-consumidor-en-caba-y-pba).
+  Las jurisdicciones no forman parte de WSFE ni del QR.
 
 ### 2. Puntos de venta
 

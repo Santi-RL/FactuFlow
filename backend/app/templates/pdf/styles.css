@@ -273,6 +273,27 @@ body {
     font-size: 11.5pt;
 }
 
+.cierre-consumidor {
+    break-inside: avoid;
+    padding-bottom: 7mm;
+}
+
+.orientacion-consumidor {
+    color: #111;
+    font-size: 9.5pt;
+    font-weight: bold;
+    line-height: 4mm;
+    padding: 2mm 6mm 0;
+}
+
+.cierre-consumidor .footer {
+    padding-top: 0;
+}
+
+.cierre-consumidor .pagecount {
+    top: 3mm;
+}
+
 .footer {
     align-items: flex-start;
     display: flex;

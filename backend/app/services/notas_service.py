@@ -7,7 +7,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from app.arca.exceptions import ArcaServiceError
-from app.core.condicion_iva_receptor import CONDICIONES_IVA_IDS
+from app.core.condicion_iva_receptor import (
+    CONDICIONES_IVA_IDS,
+    normalizar_condicion_iva_receptor,
+)
 from app.core.comprobante_totales import preparar_importes
 from app.core.documento_receptor import normalizar_documento
 from app.models.comprobante import Comprobante
@@ -23,7 +26,9 @@ class NotasService:
     def __init__(self, db):
         self.db = db
 
-    async def original(self, empresa_id: int, tipo: int, punto: int, numero: int):
+    async def original(
+        self, empresa_id: int, tipo: int, punto: int, numero: int, *, solo_local=False
+    ):
         if (
             tipo not in {1, 6, 11}
             or not 1 <= punto <= 99999
@@ -49,6 +54,8 @@ class NotasService:
                 )
             )
         ).scalar_one_or_none()
+        if factura is None and solo_local:
+            return None
         servicio = FacturacionService(self.db)
         empresa = await servicio._obtener_empresa(empresa_id)
         if empresa is None:
@@ -100,6 +107,7 @@ class NotasService:
             ]
             resultado = dict(
                 origen="factuflow",
+                _jurisdicciones_original=lectura.jurisdicciones_pdf,
                 fecha=factura.fecha_emision,
                 concepto=factura.concepto,
                 moneda=factura.moneda,
@@ -273,11 +281,16 @@ class NotasService:
             orden=0,
         )
 
-    async def validar(self, request):
+    async def validar(self, request, *, solo_local=False):
         # Los consumidores técnicos anteriores no declaraban un alcance.
         # Conservan su contrato y las validaciones ARCA existentes; la nueva
         # preparación individual siempre declara total, parcial o ajuste.
         if request.tipo_comprobante not in TIPOS_NOTA or request.alcance_nota is None:
+            return
+        if (
+            solo_local
+            and normalizar_condicion_iva_receptor(request.condicion_iva) != "CF"
+        ):
             return
         if (
             request.concepto in (2, 3)
@@ -299,7 +312,10 @@ class NotasService:
             asociado.tipo_comprobante,
             asociado.punto_venta,
             asociado.numero,
+            solo_local=solo_local,
         )
+        if solo_local and original is None:
+            return
         if asociado.model_dump() != original["asociado"]:
             raise ValidationError(
                 "La referencia de la factura cambió. Volvé a seleccionar el original."
@@ -362,3 +378,4 @@ class NotasService:
             raise ValidationError(
                 "Ingresá el ajuste que corresponde a la nota de débito."
             )
+        request._jurisdicciones_original = original.get("_jurisdicciones_original")

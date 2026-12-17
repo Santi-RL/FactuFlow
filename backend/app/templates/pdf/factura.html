@@ -105,6 +105,7 @@
         </section>
         {% endif %}
 
+        {% if leyendas_consumidor %}<div class="cierre-consumidor">{% endif %}
         <section class="totals">
             {% if letra == "B" %}
             <aside class="transparency">
@@ -145,6 +146,13 @@
             </table>
         </section>
 
+        {% if leyendas_consumidor %}
+        <section class="orientacion-consumidor">
+            {% for leyenda in leyendas_consumidor %}
+            <div>{{ leyenda }}</div>
+            {% endfor %}
+        </section>
+        {% endif %}
         <footer class="footer">
             <div class="qr">
                 <img src="{{ qr_base64 }}" alt="Código QR ARCA">
@@ -161,6 +169,7 @@
                 <p><strong>Fecha de Vto. de CAE:</strong><br>{{ comprobante.cae_vencimiento | fecha_ar }}</p>
             </div>
         </footer>
+        {% if leyendas_consumidor %}</div>{% endif %}
     </main>
 </body>
 </html>

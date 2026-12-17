@@ -1030,6 +1030,76 @@ async def test_replay_individual_pre_arca_reclama_y_continua_una_sola_vez(
     assert operacion.response_json["comprobante_id"] == 700
 
 
+@pytest.mark.parametrize("primer_estado", [503, 409])
+async def test_nota_retomada_recupera_destino_local_antes_de_arca(
+    primer_estado,
+    db_session,
+    test_empresa,
+    test_user,
+    monkeypatch,
+    client,
+    auth_headers,
+):
+    from app.services.notas_service import NotasService
+    from tests.test_lecturas_historicas import crear_historia
+    from tests.test_notas_service import request as preparar_nota
+
+    facturas, punto = await crear_historia(
+        db_session, test_empresa, monkeypatch, destino="CABA"
+    )
+    original = await NotasService(db_session).original(
+        test_empresa.id, 6, punto.numero, facturas[0].numero
+    )
+    _, punto_nota = await _request_emitir_rece(
+        db_session, empresa=test_empresa, usuario_id=test_user.id
+    )
+    nota = preparar_nota(
+        original, empresa_id=test_empresa.id, punto_venta_id=punto_nota.id
+    )
+    destinos = []
+
+    async def emitir(self, request, **kwargs):
+        destinos.append(request._jurisdicciones_original.destino)
+        if len(destinos) == 1:
+            if primer_estado == 503:
+                raise SQLAlchemyTimeoutError()
+            return EmitirComprobanteResponse(
+                exito=False,
+                categoria_error="duplicado_logico",
+                tipo_comprobante=request.tipo_comprobante,
+                punto_venta=1,
+                numero=0,
+                fecha=request.fecha_emision,
+                total=original["total"],
+                mensaje="Revisar duplicado",
+            )
+        assert request.confirmacion_duplicado_logico == (primer_estado == 409)
+        return EmitirComprobanteResponse(
+            exito=True,
+            comprobante_id=700,
+            tipo_comprobante=request.tipo_comprobante,
+            punto_venta=1,
+            numero=70,
+            fecha=request.fecha_emision,
+            cae="12345678901234",
+            cae_vencimiento=date(2026, 8, 20),
+            total=original["total"],
+            mensaje="Nota sintética",
+        )
+
+    monkeypatch.setattr(FacturacionService, "emitir_comprobante", emitir)
+    headers = {**auth_headers, **_idempotency_header("nota-retomada-destino")}
+    for status in (primer_estado, 200):
+        nota.confirmacion_duplicado_logico = status == 200 and primer_estado == 409
+        respuesta = await client.post(
+            "/api/comprobantes/emitir",
+            headers=headers,
+            json=nota.model_dump(mode="json"),
+        )
+        assert respuesta.status_code == status, respuesta.text
+    assert destinos == ["CABA", "CABA"]
+
+
 @pytest.mark.asyncio
 async def test_replay_individual_pre_arca_cas_db_ambiguo_devuelve_409_sanitizado(
     client: AsyncClient,

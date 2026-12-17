@@ -65,6 +65,7 @@ def punto_venta_mock():
     punto_venta = Mock(spec=PuntoVenta)
     punto_venta.id = 1
     punto_venta.numero = 1
+    punto_venta.empresa_id = 1
     return punto_venta
 
 
@@ -100,6 +101,116 @@ def comprobante_mock(empresa_mock, cliente_mock, punto_venta_mock):
 
 class TestPDFService:
     """Tests para PDFService."""
+
+    @pytest.mark.parametrize(
+        "empresa_cliente, nombre_guardado, condicion_guardada, esperado",
+        [
+            (1, None, None, True),
+            (2, None, None, False),
+            (1, "Original", None, False),
+            (1, None, "Exento", False),
+        ],
+    )
+    def test_ficha_legacy_solo_si_el_pdf_ya_la_usa_y_es_propia(
+        self,
+        pdf_service,
+        comprobante_mock,
+        empresa_mock,
+        cliente_mock,
+        empresa_cliente,
+        nombre_guardado,
+        condicion_guardada,
+        esperado,
+    ):
+        comp = comprobante_mock
+        comp.empresa_id = empresa_mock.id
+        empresa_mock.provincia = "Córdoba"
+        comp.receptor_condicion_iva = condicion_guardada
+        comp.receptor_razon_social = nombre_guardado
+        cliente_mock.empresa_id = empresa_cliente
+        cliente_mock.condicion_iva = "CF"
+        cliente_mock.provincia = "CABA"
+        leyendas = pdf_service._leyendas_consumidor(
+            comp,
+            pdf_service._get_receptor_pdf(comp),
+            lectura_actual(comp, empresa_mock),
+        )
+        assert bool(leyendas) is esperado
+
+    def test_punto_de_otro_emisor_no_aporta_domicilio(
+        self, comprobante_mock, empresa_mock, punto_venta_mock
+    ):
+        punto_venta_mock.domicilio = "Calle 123, CABA"
+        assert (
+            lectura_actual(comprobante_mock, empresa_mock).jurisdicciones_pdf.emision
+            == "CABA"
+        )
+        punto_venta_mock.empresa_id = 2
+        assert (
+            lectura_actual(comprobante_mock, empresa_mock).jurisdicciones_pdf.emision
+            == "PBA"
+        )
+
+    @pytest.mark.parametrize(
+        "tipo,documento,condicion,cantidad",
+        [
+            (6, 99, "CF", 1),
+            (13, 96, "Consumidor Final", 1),
+            (7, 80, "CF", 30),
+            (6, 96, "Exento", 1),
+        ],
+    )
+    def test_leyendas_despues_del_total_y_antes_del_qr(
+        self,
+        pdf_service,
+        comprobante_mock,
+        empresa_mock,
+        tipo,
+        documento,
+        condicion,
+        cantidad,
+    ):
+        from app.core.leyendas_consumidor import LEYENDA_CABA, LEYENDA_PBA
+
+        comp = comprobante_mock
+        comp.tipo_comprobante = tipo
+        comp.fecha_emision = date(2026, 11, 21)
+        comp.receptor_tipo_documento = documento
+        comp.receptor_numero_documento = {99: "0", 96: "12345678", 80: "20123456789"}[
+            documento
+        ]
+        comp.receptor_razon_social = "Consumidor Final"
+        comp.receptor_condicion_iva = condicion
+        comp.receptor_domicilio = "Calle 2, CABA"
+        comp.items = [
+            SimpleNamespace(
+                descripcion="Servicio de mantenimiento",
+                cantidad=1,
+                precio_unitario=75000 // cantidad,
+                subtotal=75000 // cantidad,
+            )
+        ] * cantidad
+        lectura = lectura_actual(comp, empresa_mock)
+        qr = pdf_service._generar_qr_payload_arca(comp, lectura)
+        pdf = pdf_service._generar_pdf_sync(comp, empresa_mock, lectura)
+        assert pdf_service._generar_qr_payload_arca(comp, lectura) == qr
+        paginas = PdfReader(BytesIO(pdf)).pages
+        assert len(paginas) == (2 if cantidad == 30 else 1)
+        texto = " ".join(paginas[-1].extract_text().split())
+        for pagina in paginas[:-1]:
+            assert "Teléfono Gratuito" not in pagina.extract_text()
+            assert "Línea 148" not in pagina.extract_text()
+        if condicion == "Exento":
+            assert LEYENDA_CABA not in texto and LEYENDA_PBA not in texto
+        else:
+            assert texto.count(LEYENDA_CABA) == texto.count(LEYENDA_PBA) == 1
+            assert (
+                texto.index("Importe Total")
+                < texto.index(LEYENDA_CABA)
+                < texto.index(LEYENDA_PBA)
+                < texto.index("CAE N")
+            )
+            assert paginas[-1].images
 
     async def test_nota_muestra_asociado_conservado_en_el_pdf(
         self, pdf_service, comprobante_mock, empresa_mock

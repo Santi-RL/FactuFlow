@@ -201,6 +201,10 @@ otro índice de numeración.
 | `presentacion` | Razón social, domicilio, localidad, provincia, condición IVA, ingresos brutos e inicio de actividades del emisor; tipo/número, nombre, condición y domicilio del receptor; observaciones e ítems originales con código, descripción, orden, cantidad, unidad, precio, descuento y tasa |
 | `importes_guardado` | Resultados decimales ya calculados por PF-03B que utiliza el guardado del comprobante, incluidos subtotales de ítems; no calcularlos nuevamente al leer la evidencia |
 
+La [extensión opcional de presentación para el PDF](pf-04-pdf-representacion-fiscal-design.md#persistencia-y-compatibilidad)
+forma parte del hash cuando está presente. Mantener el lector compatible en
+la recuperación, el traslado y cualquier reversión que deba leerla.
+
 La sección fiscal conserva ceros efectivamente enviados, listas vacías y
 ausencias distintas; no habilita categorías nuevas. Los datos administrativos
 no son campos acreditados por ARCA. No guardar el DTO HTTP completo, tokens,

@@ -22,6 +22,11 @@ fiscales. El lector/comparador no modifica estados ni habilita recuperación
 moderna. Alcance y continuaciones en el
 [contrato](pf-02-04-reconciliacion-integral-design.md#primer-corte-p2-evidencia-previa-compartida).
 
+Las [jurisdicciones de orientación al consumidor](pf-04-pdf-representacion-fiscal-design.md#persistencia-y-compatibilidad)
+son datos opcionales de presentación protegidos en la misma reserva. No alteran
+la solicitud WSFE ni el QR. La lectura de un original local para una nota guiada
+permite conservar el receptor y el destino sin otra consulta.
+
 ## Recuperación legacy P1
 
 La consulta conserva componentes decimales y detalles fiscales para compararlos

@@ -7,6 +7,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    PrivateAttr,
     computed_field,
     field_validator,
     model_validator,
@@ -15,6 +16,7 @@ from pydantic import (
 from app.core.date_parsing import parse_fecha_input
 from app.core.comprobante_totales import calcular_totales
 from app.core.fiscal_storage import validate_storage_request
+from app.core.leyendas_consumidor import JurisdiccionesPDF, jurisdiccion_provincia
 from app.core.precio_visible import precio_unitario_visible as formatear_precio_unitario
 from app.schemas.lectura_historica import LecturaHistorica
 
@@ -143,6 +145,20 @@ class EmitirComprobanteRequest(ComprobanteBase):
     alcance_nota: Optional[Literal["total", "parcial", "ajuste"]] = Field(
         default=None, exclude_if=lambda value: value is None
     )
+    provincia_destino: str | None = Field(
+        default=None,
+        max_length=100,
+        exclude_if=lambda value: value is None,
+        description="Provincia de entrega o prestación para las leyendas del PDF.",
+    )
+    _jurisdicciones_original: JurisdiccionesPDF | None = PrivateAttr(default=None)
+
+    @field_validator("provincia_destino")
+    @classmethod
+    def validar_provincia_destino(cls, valor: str | None) -> str | None:
+        if valor is not None and jurisdiccion_provincia(valor) is None:
+            raise ValueError("Indicá una provincia argentina válida para el destino.")
+        return valor.strip() if valor else None
 
     @model_validator(mode="after")
     def validate_persistence(self):

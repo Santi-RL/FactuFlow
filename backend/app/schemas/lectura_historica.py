@@ -5,6 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.core.leyendas_consumidor import JurisdiccionesPDF
+
 
 class AsociadoLectura(BaseModel):
     tipo_comprobante: int
@@ -30,6 +32,7 @@ class EmisorLectura(BaseModel):
 class LecturaHistorica(BaseModel):
     model_config = ConfigDict(frozen=True)
 
+    jurisdicciones_pdf: JurisdiccionesPDF = Field(exclude=True)
     cobertura: Literal["completa", "incompleta", "ausente", "no_verificable"]
     origen: Literal["evidencia_previa", "ficha_actual"]
     punto_venta_numero: int
