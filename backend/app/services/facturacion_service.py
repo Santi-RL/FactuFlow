@@ -33,7 +33,8 @@ from app.arca.utils import clean_cuit, validate_cuit
 from app.arca.wsaa import WSAAClient
 from app.arca.wsfev1 import WSFEv1Client
 from app.core.config import settings
-from app.core.documento_receptor import normalizar_documento
+from app.core.documento_receptor import normalizar_documento, parse_tipo_documento
+from app.core.leyendas_consumidor import JurisdiccionesPDF, resolver_jurisdicciones
 from app.core.condicion_iva_receptor import (
     normalizar_condicion_iva_receptor,
     resolver_condicion_iva_receptor_id,
@@ -512,8 +513,9 @@ class FacturacionService:
                     "El sublote no tiene operación y snapshots RECE completos."
                 )
 
+            zonas_por_request = []
             for request in requests:
-                await self._validar_datos(request)
+                zonas_por_request.append(await self._validar_datos(request))
 
             primer_request = requests[0]
             await self._tomar_lock_numeracion(
@@ -712,8 +714,12 @@ class FacturacionService:
                         )
                         intentos.append(intento)
                     arca_requests = []
-                    for request, totales, intento in zip(
-                        requests, totales_por_request, intentos
+                    for request, totales, intento, zonas in zip(
+                        requests,
+                        totales_por_request,
+                        intentos,
+                        zonas_por_request,
+                        strict=True,
                     ):
                         arca_request = self._armar_request_arca(
                             request,
@@ -728,6 +734,7 @@ class FacturacionService:
                             totales,
                             empresa,
                             wsfe_client,
+                            zonas,
                         )
                         arca_requests.append(arca_request)
                     fase_solicitud_arca.registrar_guarda_pre_arca(guarda)
@@ -1374,7 +1381,7 @@ class FacturacionService:
         try:
             request = self.normalizar_receptor(request)
             # 1. Validar datos
-            await self._validar_datos(request)
+            zonas = await self._validar_datos(request)
             await self._tomar_lock_numeracion(
                 request.empresa_id,
                 request.punto_venta_id,
@@ -1549,6 +1556,7 @@ class FacturacionService:
                             totales,
                             empresa,
                             wsfe_client,
+                            zonas,
                         )
                     except Exception:
                         # No hubo commit de reserva ni envío: descartar el conjunto incompleto.
@@ -1986,7 +1994,14 @@ class FacturacionService:
             return cls._number_locks[key]
 
     def _congelar_evidencia(
-        self, intento, request, arca_request, totales, empresa, wsfe_client
+        self,
+        intento,
+        request,
+        arca_request,
+        totales,
+        empresa,
+        wsfe_client,
+        zonas: JurisdiccionesPDF | None = None,
     ):
         """Captura una sola solicitud dentro de la reserva, antes del commit."""
         contexto = {name: getattr(intento, name) for name in CAMPOS_CONTEXTO}
@@ -1998,6 +2013,7 @@ class FacturacionService:
                 "contexto": contexto,
                 "solicitud_wsfe": arca_request.model_dump(mode="python"),
                 "presentacion": {
+                    **({"jurisdicciones_pdf_v1": zonas.model_dump()} if zonas else {}),
                     "emisor": {
                         name: getattr(empresa, name, None)
                         for name in (
@@ -2428,7 +2444,9 @@ class FacturacionService:
             },
         }
 
-    async def _validar_datos(self, request: EmitirComprobanteRequest):
+    async def _validar_datos(
+        self, request: EmitirComprobanteRequest
+    ) -> JurisdiccionesPDF | None:
         """
         Valida datos según reglas de negocio y ARCA.
 
@@ -2498,6 +2516,7 @@ class FacturacionService:
         if not punto_venta:
             raise ValidationError("Punto de venta no encontrado para la empresa activa")
 
+        cliente = None
         if request.cliente_id is not None:
             cliente = await self._obtener_cliente(
                 request.cliente_id, request.empresa_id
@@ -2512,6 +2531,39 @@ class FacturacionService:
         # Validar CUIT cuando aplica
         if request.tipo_documento == 80 and not validate_cuit(request.numero_documento):
             raise ValidationError("El CUIT informado es inválido")
+
+        if normalizar_condicion_iva_receptor(request.condicion_iva) != "CF":
+            return None
+        provincia = getattr(empresa, "provincia", None)
+        zonas = resolver_jurisdicciones(
+            provincia,
+            request.domicilio,
+            domicilio_punto=getattr(punto_venta, "domicilio", None),
+            provincia_cliente=self._provincia_cliente_coincidente(request, cliente),
+            provincia_destino=request.provincia_destino,
+            original=request._jurisdicciones_original,
+        )
+        # Si el emisor y el domicilio ya congelados bastan, conservar el formato previo.
+        return (
+            zonas
+            if zonas != resolver_jurisdicciones(provincia, request.domicilio)
+            else None
+        )
+
+    @staticmethod
+    def _provincia_cliente_coincidente(request, cliente) -> str | None:
+        if cliente is None or request.tipo_documento == 99:
+            return None
+        tipo = parse_tipo_documento(getattr(cliente, "tipo_documento", None))
+        if tipo != request.tipo_documento:
+            return None
+        try:
+            numero = normalizar_documento(cliente.numero_documento, tipo)
+        except ValueError:
+            return None
+        if numero == request.numero_documento:
+            return getattr(cliente, "provincia", None)
+        return None
 
     def normalizar_receptor(
         self, request: EmitirComprobanteRequest

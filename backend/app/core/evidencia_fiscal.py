@@ -10,6 +10,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, BeforeValidator, ConfigDict, ValidationError
 
 from app.core.comparacion_fiscal import ComparacionFiscal, comparar_consulta_fiscal
+from app.core.leyendas_consumidor import JurisdiccionesPDF
 
 VERSION_EVIDENCIA = "solicitud_fiscal/1"
 EVIDENCIA_HEAD = "c3d4e5f6a7b8"
@@ -162,6 +163,7 @@ class _ItemV1(_Historico):
 
 
 class _PresentacionV1(_Historico):
+    jurisdicciones_pdf_v1: JurisdiccionesPDF | None = None
     emisor: _EmisorV1
     receptor: _ReceptorV1
     observaciones: str | None

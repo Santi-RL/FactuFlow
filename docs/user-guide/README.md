@@ -400,7 +400,25 @@ Si el comprobante está autorizado, verás:
 - El PDF muestra `ORIGINAL`, letra y código de comprobante, emisor, receptor,
   período facturado, detalle, totales, CAE, vencimiento CAE y QR ARCA en una
   formato A4 con ubicaciones principales similares a la factura oficial ARCA.
-  Las facturas corrientes ocupan una hoja; un detalle extenso puede ocupar más.
+  Las facturas corrientes ocupan una hoja. Si el detalle ocupa varias,
+  el pie de cada hoja indica su número y el total de páginas del comprobante,
+  por ejemplo «Pág. 2/3». La numeración vuelve a empezar en cada PDF del ZIP.
+- En facturas y notas de crédito y débito B y C a consumidor final, con o sin
+  documento, el PDF muestra los teléfonos de orientación debajo de los totales
+  y antes del QR. Pueden aparecer juntos el 147 de CABA y el 148 de la
+  provincia de Buenos Aires. Por ejemplo, una factura del 21/11/2026 emitida
+  en CABA a un consumidor de La Plata muestra ambos.
+- Se toma la provincia del punto de venta o, si falta, la del emisor. También
+  se considera la del receptor y la de entrega o prestación si se informó.
+  Si cargás el domicilio a mano o en un archivo, escribí la provincia al final,
+  por ejemplo «Calle 1 123, La Plata, Buenos Aires» o «Calle 2 456, CABA».
+  La localidad o el código postal solos no alcanzan. También sirve la provincia
+  de la ficha seleccionada si coincide el documento del receptor.
+- Se usa la fecha de cada comprobante. El 147 se muestra desde el 31/07/2012
+  y el 148 desde el 21/11/2026. Volver a descargar un PDF aplica el formato
+  actualizado a los datos disponibles, sin volver a emitir el comprobante.
+  En comprobantes antiguos que muestran datos de la ficha actual, las
+  leyendas también pueden cambiar si se modifica esa ficha.
 - Si el receptor es consumidor final sin documento, el PDF muestra `Doc.: -`,
   y consigna `Condición frente al IVA: Consumidor Final`; el número `0` queda
   como dato técnico para ARCA/QR y no se muestra como documento visible. Si el

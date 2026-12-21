@@ -54,6 +54,23 @@ factura ajustada y comprobar una única inclusión en los informes. Ante una
 consulta inconclusa, el intento conserva su reserva y aparece como pendiente
 al volver al listado del emisor original.
 
+### Reanudación de lotes y PDF recuperados
+
+Con ARCA simulada, interrumpir un lote B a consumidor final con numeración
+reservada. Usar un emisor de PBA, fecha de emisión del 01/12/2026 y dos
+facturas pendientes. Solo la primera tiene destino en CABA y varias hojas.
+
+1. Limitar la capacidad a un comprobante por envío. Comprobar que consultar
+   el plan no emite y que sin clave, aceptación o punto correcto no hay envío.
+2. Confirmar cada tramo por separado. Simular la pérdida de la respuesta
+   después de autorizar. Verificar el CAE antes del tramo siguiente y repetir
+   la confirmación con la misma clave. Cada número debe enviarse una sola vez.
+3. Cambiar la provincia de la ficha del emisor a Córdoba. Revisar vista previa,
+   descarga y ZIP. La primera factura conserva ambas leyendas y la segunda
+   solo la de PBA. Verificar la numeración de hojas por archivo y decodificar
+   el QR localmente para cotejar fecha, punto, número, importe y CAE con lo
+   recuperado. Descargar no debe generar nuevas consultas ni emisiones.
+
 ### Evidencia de recuperación PF-11/PF-15
 
 En entorno sintético, abrir Sistema con resumen completo y cambiar a uno parcial,
@@ -100,6 +117,25 @@ conserve. Renderizar las páginas y revisar código ordinario, código largo y
 decimales extensos: sin superposición, recortes ni datos perdidos; QR, CAE,
 fecha y, para monedas distintas de PES, moneda/cotización legibles. Una factura
 corriente debe conservar una página.
+
+Verificar en vista previa, descarga y ZIP que cada hoja tenga un único número
+centrado en el margen inferior y que el total coincida con el visor. Probar
+«Pág. 1/1» y una secuencia de tres o más hojas. Usar descripciones de varias
+líneas en los saltos de página. El código, la descripción completa y el importe
+de cada ítem deben quedar juntos cuando caben en una hoja. Verificar que el
+cierre con totales, leyendas, QR y CAE se mantenga unido aun cuando quede poco
+espacio y que la cuenta se reinicie en cada PDF del ZIP.
+
+### Orientación al consumidor
+
+Con comprobantes sintéticos, revisar vista previa, descarga individual y ZIP.
+Para factura, NC y ND B/C a consumidor final del 21/11/2026, cruzar emisor de
+Córdoba y receptor de PBA (148), CABA con PBA (147 y 148) y dos domicilios en
+CABA (un solo 147). Repetir con y sin identificación. Al 20/11/2026 omitir el
+148. En A o con receptor exento omitir ambas. Comprobar en una y varias hojas
+que el último bloque conserva totales, leyendas destacadas, QR y CAE legibles.
+Con evidencia original, editar las fichas de prueba y verificar que al volver
+a descargar se conserven las leyendas. No solicitar CAE.
 
 ### Descargas desde Comprobantes PF-18/PF-17
 

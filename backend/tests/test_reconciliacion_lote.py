@@ -1,10 +1,18 @@
 """Casos donde una consulta de lote tiene que conservar la incertidumbre."""
 
+import re
+from datetime import date
+from io import BytesIO
+from zipfile import ZipFile
+
 import pytest
+from pypdf import PdfReader
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import OperationalError
 
+from app.core.leyendas_consumidor import LEYENDA_CABA, LEYENDA_PBA
 from app.models.comprobante import Comprobante
+from app.models.empresa import Empresa
 from app.models.elegibilidad_rece import PuntoVentaGuardaEmisionRece as Guarda
 from app.models.idempotencia_fiscal import IntentoEmisionFiscal as Intento
 from app.models.lote_comprobante import (
@@ -312,6 +320,84 @@ async def test_verifica_pagina_bajo_un_bloqueo_y_aisla_conflicto_local(
         2 if conflicto else 3
     )
     assert len(bloqueos) == (4 if conflicto else 1)
+
+
+async def test_pdf_de_lote_recuperado_conserva_leyendas_y_paginas_por_comprobante(
+    db_session, client, admin_auth_headers, monkeypatch
+):
+    fecha = date(2026, 12, 1)
+    monkeypatch.setattr("tests.test_facturacion_service.FECHA_FISCAL_PRUEBA", fecha)
+
+    def configurar(solicitudes):
+        for solicitud in solicitudes:
+            solicitud.fecha_emision = fecha
+        extensa = solicitudes[1]
+        extensa.provincia_destino = "CABA"
+        extensa.items = [
+            extensa.items[0].model_copy(update={"codigo": f"R{n:03d}"})
+            for n in range(30)
+        ]
+
+    wsfe, params, ids = await preparar(
+        db_session, monkeypatch, configurar_solicitudes=configurar
+    )
+    # La ficha actual ya no acredita PBA. Solo la factura 2 se entregó en CABA.
+    empresa = await db_session.get(Empresa, params[1])
+    empresa.provincia = "Córdoba"
+    await db_session.commit()
+    wsfe.habilitado_c = True
+    servicio = ReconciliacionLoteService(db_session)
+    resultado = await servicio.verificar(*params, limite=25)
+    assert (resultado.autorizados, resultado.pendientes) == (3, 0)
+    recuperados = list(
+        await db_session.scalars(
+            select(Comprobante)
+            .join(Intento, Intento.comprobante_id == Comprobante.id)
+            .where(Intento.grupo_id.in_(ids[1:3]))
+            .order_by(Comprobante.numero)
+        )
+    )
+    assert [(c.numero, c.cae) for c in recuperados] == [
+        (n, f"{n:014d}") for n in (2, 3)
+    ]
+    headers = {**admin_auth_headers, "X-Empresa-Id": str(params[1])}
+    consultas = list(wsfe.consultas)
+
+    def verificar_pdf(contenido, numero):
+        paginas = PdfReader(BytesIO(contenido)).pages
+        textos = [" ".join(p.extract_text().split()) for p in paginas]
+        if numero == 2:
+            assert len(paginas) >= 2
+        else:
+            assert len(paginas) == 1
+        for n, texto in enumerate(textos, start=1):
+            assert re.findall(r"Pág\.\s*(\d+/\d+)", texto) == [f"{n}/{len(paginas)}"]
+        todo = " ".join(textos)
+        assert todo.count(LEYENDA_PBA) == 1
+        assert todo.count(LEYENDA_CABA) == (1 if numero == 2 else 0)
+        assert LEYENDA_PBA in textos[-1] and f"{numero:014d}" in textos[-1]
+        assert paginas[-1].images
+        if numero == 2:
+            assert LEYENDA_CABA in textos[-1]
+            assert re.findall(r"R\d{3}\b", todo) == [f"R{n:03d}" for n in range(30)]
+
+    documentos = [c.id for c in recuperados]
+    for sufijo in ("/preview", ""):
+        respuesta = await client.get(
+            f"/api/pdf/comprobante/{documentos[0]}{sufijo}", headers=headers
+        )
+        assert respuesta.status_code == 200
+        verificar_pdf(respuesta.content, 2)
+    respuesta = await client.post(
+        "/api/pdf/zip", json={"ids": documentos}, headers=headers
+    )
+    assert respuesta.status_code == 200
+    with ZipFile(BytesIO(respuesta.content)) as archivo:
+        assert len(archivo.namelist()) == 2
+        for nombre, numero in zip(sorted(archivo.namelist()), (2, 3), strict=True):
+            verificar_pdf(archivo.read(nombre), numero)
+    assert wsfe.consultas == consultas
+    assert list(wsfe.enviados) == [1, 2, 3]
 
 
 async def test_api_recupera_pdf_e_informes_con_otra_fila_pendiente(

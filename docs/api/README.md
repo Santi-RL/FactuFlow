@@ -440,6 +440,12 @@ decimal de cada ítem. Estos textos en formato argentino se usan en la UI y
 comparten la regla del PDF. La emisión sigue recibiendo `precio_unitario`
 como decimal técnico.
 
+La emisión y la previsualización individual aceptan `provincia_destino` opcional
+para la entrega o prestación. Admite una provincia argentina, CABA o PBA.
+Se omite si es nula o está ausente y se incluye en el hash de la petición
+cuando se informa. Sólo se usa para las leyendas del PDF. No se envía a ARCA.
+La interfaz y la importación conservan sus campos habituales.
+
 La preparación individual de notas declara `alcance_nota` (`total`, `parcial` o
 `ajuste`) y un único `comprobantes_asociados` con `tipo_comprobante`,
 `punto_venta`, `numero`, `fecha` y `cuit`. `GET /api/comprobantes/notas/original`
@@ -1239,6 +1245,20 @@ El nombre canónico de descarga se toma de `Content-Disposition`, expuesto
 también a los clientes web de orígenes ya autorizados; no amplía esos orígenes
 ni sus permisos. La web lo prefiere a datos del listado/detalle que hayan quedado
 desactualizados, conservando el fallback anterior si la respuesta no lo incluye.
+
+Cada hoja indica su número y el total de páginas del comprobante en el margen
+inferior. La numeración es la misma en la vista previa y la descarga y se
+reinicia en cada PDF del ZIP.
+
+En factura, nota de crédito y nota de débito B/C a consumidor final, la vista
+previa del PDF, la descarga y el ZIP muestran las
+[leyendas de orientación al consumidor](../agents/pf-04-pdf-representacion-fiscal-design.md#orientación-al-consumidor-en-caba-y-pba)
+entre los totales y el QR. Se resuelven por comprobante con la fecha de emisión
+y los datos disponibles de emisión, receptor y destino. Las jurisdicciones
+internas no se exponen en las respuestas ni cambian el QR.
+Si se retoma una nota guiada a consumidor final antes de solicitar CAE, se
+revalida el original local para recuperar la jurisdicción del receptor y el
+destino. No se repite la consulta de una factura externa.
 
 El bloque visible de moneda y cotización se omite sólo para `PES`; se conserva
 para las demás monedas. No cambia los campos de la API, la evidencia, los

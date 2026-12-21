@@ -25,6 +25,13 @@ Reglas vigentes desde 2026-05-22:
   verificar los CAE del anterior.
 - Se actualizaron las dependencias de herramientas del frontend observadas por
   la auditoría y se fijó una versión de OpenTelemetry compatible con FastAPI.
+- Las facturas y notas de crédito y débito B y C a consumidor final incluyen
+  las leyendas de CABA y de la provincia de Buenos Aires que correspondan.
+  El PDF las muestra debajo de los totales y antes del QR.
+- Cada hoja de una factura o nota en PDF muestra su número y el total de
+  páginas del comprobante. Antes, los documentos extensos indicaban «Pág. 1/1»
+  sólo en la última hoja. El código, la descripción y el importe de cada
+  ítem se mantienen juntos cuando caben en una hoja.
 
 ## [0.3.18] - 27/11/2026
 

@@ -1,7 +1,7 @@
 """Recuperación simultánea de A/B/C/D con conexiones PostgreSQL independientes."""
 
 import asyncio
-from datetime import date
+from datetime import date, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -66,6 +66,11 @@ class ArcaLote:
     async def fe_comp_tot_x_request(self):
         return self.limite_por_solicitud
 
+    @staticmethod
+    def _vencimiento(solicitud):
+        fecha = date.fromisoformat(solicitud.fecha_cbte)
+        return (fecha + timedelta(days=9)).strftime("%Y%m%d")
+
     async def fe_cae_solicitar_lote(self, solicitudes):
         assert len(self.enviados) < 3, "La recuperación volvió a solicitar CAE"
         self.enviados.update({s.cbte_desde: s for s in solicitudes})
@@ -75,7 +80,7 @@ class ArcaLote:
         return [
             CAEResponse(
                 cae=f"{s.cbte_desde:014d}",
-                cae_vencimiento="20260818",
+                cae_vencimiento=self._vencimiento(s),
                 numero_comprobante=s.cbte_desde,
                 tipo_cbte=s.tipo_cbte,
                 punto_venta=s.punto_venta,
@@ -100,11 +105,11 @@ class ArcaLote:
             resultado="A",
             emision_tipo="CAE",
             cae=f"{numero:014d}",
-            cae_vencimiento="20260818",
+            cae_vencimiento=self._vencimiento(original),
         )
 
 
-async def preparar(db, monkeypatch):
+async def preparar(db, monkeypatch, *, configurar_solicitudes=None):
     _fijar_reloj_facturacion(monkeypatch)
     monkeypatch.setattr(settings, "arca_env", "produccion")
     empresa = Empresa(
@@ -147,6 +152,8 @@ async def preparar(db, monkeypatch):
     requests = [_request(empresa.id, p.id, f"Receptor {k}") for k in "ABCD"]
     for n, request in enumerate(requests):
         request.numero_documento = f"1234567{n}"
+    if configurar_solicitudes:
+        configurar_solicitudes(requests)
     op, _, metadata = await _crear_operacion_rece_sintetica(
         db, empresa=empresa, punto_venta=p, requests=requests, batch=True
     )
