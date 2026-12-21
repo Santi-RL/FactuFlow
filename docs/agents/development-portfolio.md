@@ -1,6 +1,6 @@
 # Portafolio activo de desarrollo
 
-Última revisión: 11/12/2026
+Última revisión: 21/12/2026
 
 Estado: VIGENTE.
 
@@ -43,8 +43,11 @@ la operación productiva.
 | PF-04/PF-17, atribución del ranking | Más adelante | P2 administrativa | Separar ventas sin receptor identificable y evitar atribuirlas al primer nombre | Identidad fiscal por tipo y número, vínculo opcional y lecturas A-03; sin adelantar Ahora/Después |
 | PF-05 | Más adelante | P2 fiscal | Reconstrucción histórica externa opcional, reanudable y con procedencia desde ARCA | PF-04; no bloquea emisión, padrón, notas ni reconciliación local |
 | PF-02/PF-13/PF-17, recuperación de lotes | Ahora 1, próxima versión | P1 | Recuperar desde el lote original y seguir la verificación en segundo plano, con un próximo paso comprensible para administración | [Aceptación del corte](#recuperación-de-lotes-de-emisión-masiva) |
+| PF-13/PF-17, vencimiento desde Excel | Ahora, próxima versión | P2 operativa | Guardar la política y calcular el vencimiento de cada comprobante | [Perfil, validación y revisión de fechas](pf-13-plantillas-contables-design.md#vencimiento-desde-excel) |
+| PF-17, ancho útil de emisión masiva | Ahora, próxima versión | P2 de usabilidad | Aprovechar el ancho desde «Validar archivo» sin desplazar controles ni recortar importes | [Matriz de pantallas y revisión local](pf-17-lotes-ui-design.md#ancho-completo-desde-validar-archivo) |
+| PF-13/PF-17/PF-15, diagnóstico y corrección de fallidos | Ahora 3, alcance por delimitar | P2 operativa | Explicar el motivo por fila, seleccionar fallidos y corregir datos con trazabilidad interna | [Diseño y aceptación](pf-13-17-diagnostico-recuperacion-lotes-design.md) sobre la recuperación del lote original |
 | PF-13/PF-17, plazo y remanente | Después 1 | P1 | Mostrar el plazo y preparar las filas nunca enviadas con otra fecha expresa cuando venza | Recuperación del lote original y validación fiscal común |
-| PF-13/PF-15/PF-17, cierre y rendimiento | Más adelante | P2 | Vincular cada fila resuelta en el historial interno, identificar borradores sustituidos y medir cada etapa | Evidencia de autorización y seguimiento del corte P1 |
+| PF-13/PF-15/PF-17, cierre y rendimiento | Más adelante | P2 | Cubrir todas las filas resueltas, identificar borradores sustituidos y medir cada etapa | [Seguimiento del lote](#recuperación-de-lotes-de-emisión-masiva) y vínculo interno de corrección |
 | PF-09 | Ahora 2 | P2 elevable | WSAA coordinado y tickets cifrados; propiedad/rotación de certificados y ambientes | [Contrato WSAA](pf-09-wsaa-coordinacion-cache-design.md); seguridad y migraciones |
 | PF-12 | Ahora 2 | P2 elevable | Constraints y migraciones reversibles para invariantes críticas | Acompaña cortes de dominio; no es migración masiva aislada |
 | PF-14 | Ahora 2 | P2 | Contratos HTTP, errores y concurrencia CRUD coherentes | Consumido por UI, soporte y procesos largos |
@@ -56,6 +59,7 @@ la operación productiva.
 | PF-13, alícuotas por fila | Análisis para la próxima versión | Sin prioridad de implementación | Evaluar columna «IVA %» frente a valor fijo con las tasas ya soportadas | Constructor existente, importes comunes y validación de neto/IVA/total; sin cambios en v0.3.8 |
 | PF-16 | Más adelante | P2/P3 | Calidad dirigida por riesgo y puerta para distribución a terceros | CI actual y documentación viva |
 | PF-17 | Más adelante | P2/P3 | UX administrativa, accesibilidad y recuperación de errores | PF-03, PF-07, PF-14 y PF-15 |
+| PF-17/PF-13, consumidor final en emisión manual | Más adelante | Sin prioridad asignada | Permitir B/C con nombre sin exigir un número ficticio | [Identificación y aceptación](#consumidor-final-en-emisión-manual) |
 | PF-18 | Más adelante | P2/P3 | P2: resumen mensual y cronología; P3: ícono de certificado, distribución e integraciones | PF-04/PF-15 para moneda e historia y PF-17 para UX; [dashboard](pf-18-dashboard-mensual-design.md); PF-10/PF-16 para distribución |
 
 ## Trabajo agrupado por línea
@@ -80,13 +84,38 @@ la operación productiva.
   límite vigente, una respuesta interrumpida tras autorizar y la reanudación
   después de recargar. Cada CAE recuperado se registra una sola vez y la
   aplicación muestra el mismo avance al volver al lote.
+- **Ahora 3, P2.** El [diseño de diagnóstico y corrección](pf-13-17-diagnostico-recuperacion-lotes-design.md)
+  amplía el detalle de los rechazos y las acciones por fila. Reutiliza la
+  verificación P1 y la selección de grupos del servidor. Preparar una
+  corrección no permite cambiar un tramo reservado ni reenviar un resultado
+  incierto.
 - **Después, P1.** Probar el cambio de día mientras el lote espera en la cola.
   El nuevo envío requiere confirmación de la fecha para la selección de filas
   nunca enviadas. Preservar período de servicio y vincular el nuevo intento
   con el origen.
-- **Más adelante, P2.** Mantener el motivo original y la referencia al
-  comprobante resolutivo en el historial interno del lote. Desglosar los tiempos
-  de cola, preparación, ARCA y persistencia para orientar la optimización.
+- **Más adelante, P2.** Reutilizar el vínculo de las correcciones para que
+  el historial interno muestre el motivo original y la factura autorizada que
+  resolvió cada fila. Marcar los borradores sustituidos. Medir por separado
+  los tiempos de cola, preparación, respuesta de ARCA y persistencia.
+
+### Consumidor final en emisión manual
+
+En «Nuevo comprobante», el formulario exige un número incluso cuando el
+[contrato del receptor](pf-13-receptores-importacion-design.md) admite un
+consumidor final sin identificar. Ajustar el formulario y la validación previa
+de facturas B/C para aceptar un nombre sin DNI ni otro documento cuando
+corresponda. Conservar el nombre en la solicitud y el PDF. Este cambio se
+limita a la emisión manual y es independiente de las etiquetas en listados
+y de la atribución de ventas en el ranking.
+
+- Probar que se pueda continuar en los casos admitidos y que se exija la
+  identificación al alcanzar el umbral vigente o por otro requisito fiscal.
+  Mantener CUIT válido obligatorio en A y condición IVA explícita y compatible.
+- Conservar los documentos informados, rechazar los inválidos y no deducir
+  consumidor final por falta de número ni sustituir otra condición.
+- Verificar con datos sintéticos, sin solicitar CAE reales. Preservar fecha
+  explícita, confirmación irreversible, aislamiento por emisor, idempotencia y
+  reconciliación. Aplicar el [checklist fiscal](fiscal-change-checklist.md).
 
 ### PF-11/PF-15
 
@@ -180,9 +209,10 @@ la operación productiva.
 - PF-13, con PF-17: constructor de plantillas e importación contable con
   `FC`/`NC`/`ND`, letra, CUIT y condición IVA por fila; requisitos condicionales,
   vista de interpretación y mensajes que identifiquen fila y columna. **P2,
-  Más adelante**: alias inequívocos, como «Monotributista» a «Monotributo», y
-  procedencia visible del receptor y fechas reducen correcciones manuales y
-  configuraciones equivocadas. Consume la regla P1, sin implementarla de nuevo. El
+  Más adelante**. Distinguir tipo y número de documento y mostrar la procedencia
+  del receptor y de las fechas. Aceptar equivalencias inequívocas como
+  «Monotributista» y «Monotributo» o «IVA Exento» y «Exento». Reutilizar la
+  regla de receptor P1 y el vencimiento por comprobante. El
   [diseño de plantillas contables](pf-13-plantillas-contables-design.md)
   adjudica los hallazgos de la auditoría y conserva versiones, perfiles,
   importes, confirmación fiscal e idempotencia. No reabre el rediseño cerrado de
@@ -396,8 +426,10 @@ una única unidad ni se bloquea una reparación esperando su propio resultado.
 Los cortes de notas individuales y descarga directa/ZIP tienen contratos
 implementados; su publicación se consulta en sus dossiers y su operación en el
 plano de control. Ahora 1 une recuperación y verificación de lotes para la
-próxima versión. Luego siguen WSAA y los contratos de plataforma. Después se
-abordan el plazo fiscal del remanente y el padrón. La historia externa PF-05
+próxima versión. Los dos [ajustes de carga masiva](../../ROADMAP.md#ajustes-de-carga-masiva-para-la-próxima-versión)
+son independientes de esa entrega P1. Se mantiene el orden de plataforma
+(Ahora 2) y diagnóstico de fallidos (Ahora 3). Después se abordan el plazo
+fiscal del remanente y el padrón. La historia externa PF-05
 permanece Más adelante y no bloquea estos consumidores. El constructor y las categorías
 completas son P2. El orden autoritativo está en el roadmap.
 El parche RG 5616 cerrado se

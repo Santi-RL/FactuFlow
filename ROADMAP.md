@@ -1,6 +1,6 @@
 # Roadmap de FactuFlow
 
-Última revisión: 11/12/2026
+Última revisión: 21/12/2026
 
 Estado: VIGENTE.
 
@@ -76,6 +76,18 @@ trabajo desde el lote. La pantalla indica la acción disponible o explica qué s
 está verificando mientras corresponde esperar. Consultar el
 [alcance y la aceptación](docs/agents/development-portfolio.md#recuperación-de-lotes-de-emisión-masiva).
 
+### Ajustes de carga masiva para la próxima versión
+
+Estos dos ajustes P2 se planifican por separado del P1 de recuperación.
+
+- **PF-13/PF-17 — vencimiento desde Excel.** Permitir guardar el perfil y
+  calcular el vencimiento el mismo día o sumando días a la fecha de emisión
+  de cada comprobante. Mostrar las fechas antes de confirmar. Ver el
+  [contrato de vencimiento](docs/agents/pf-13-plantillas-contables-design.md#vencimiento-desde-excel).
+- **PF-17 — ancho útil.** Desde «Validar archivo», aprovechar todo el ancho
+  sin plegar el menú ni mover columnas al desplazarse. Mantener importes
+  legibles e historial accesible. Ver el [alcance y la revisión local](docs/agents/pf-17-lotes-ui-design.md#ancho-completo-desde-validar-archivo).
+
 ### 2. PF-09/PF-12/PF-14 — contratos e invariantes de plataforma
 
 **Prioridad:** P2, elevable por evidencia.
@@ -85,6 +97,14 @@ con identidad, renovación y recuperación seguras. Contrato en el
 [diseño WSAA](docs/agents/pf-09-wsaa-coordinacion-cache-design.md).
 Endurecer certificados/ambientes, constraints reversibles y contratos HTTP por
 cortes de dominio; no exigir terminar toda la plataforma para un consumidor.
+
+### 3. PF-13/PF-17/PF-15 — diagnóstico y corrección de fallidos
+
+**P2 operativa, con alcance por delimitar.** Sobre la recuperación del lote
+original, explicar los rechazos por fila, permitir seleccionar y excluir
+comprobantes y luego corregir datos en una nueva preparación. Conservar el
+vínculo solo en el seguimiento interno, sin marcas en la factura ni consulta
+previa de APOC. Ver el [diseño de diagnóstico y recuperación](docs/agents/pf-13-17-diagnostico-recuperacion-lotes-design.md).
 
 ## Después
 
@@ -137,23 +157,13 @@ operativos confirmados:
 - **PF-10:** exportaciones, resguardo confirmado y liberación segura de
   almacenamiento. **P2**; depende de preservación histórica PF-04 y recuperación
   PF-11. Alcance en el [portafolio](docs/agents/development-portfolio.md).
-- **PF-13 — plantillas contables e importación fiscal:** permitir una misma
-  plantilla con tipo (`FC`, `NC`, `ND`) y letra (`A`, `B`, `C`) en columnas
-  separadas, CUIT y condición IVA del receptor por fila. Anticipar requisitos
-  condicionales en el constructor y validarlos en el lote: los comprobantes A
-  requieren CUIT válido y condición compatible; las notas requieren su asociado.
-  Mostrar cómo se interpretará el Excel, con neto, IVA y total diferenciados,
-  sin exigir códigos técnicos. Aceptar alias inequívocos como «Monotributista»
-  para «Monotributo», evitando correcciones manuales de significado equivalente;
-  distinguir documento y condición, con procedencia visible y fechas de emisión,
-  servicio desde/hasta y vencimiento. **P2 fiscal y de usabilidad**, sin desplazar
-  el corte P1 de fidelidad del receptor ni repetirlo. Depende de conservar
-  PF-01/PF-03 y el aislamiento multiemisor;
-  comparte claridad de uso con PF-17 y contratos con PF-14. Alcance, auditoría,
-  compatibilidad y aceptación en el
-  [diseño de plantillas contables](docs/agents/pf-13-plantillas-contables-design.md).
-  Consume preparación fiscal común y padrón anticipado cuando esté disponible;
-  no agrega otro cálculo ni una consulta obligatoria por fila o al emitir.
+- **PF-13 — plantillas contables e importación fiscal, P2.** Configurar tipo
+  y letra fijos o por fila. Distinguir documento y condición IVA, aceptar
+  alias inequívocos y anticipar los requisitos de A y de las notas. Mostrar
+  neto, IVA, total y origen de cada dato sin exigir códigos técnicos. El
+  [constructor](docs/agents/pf-13-plantillas-contables-design.md) reutiliza la
+  preparación fiscal común, la regla de receptor y el padrón opcional. Conserva
+  PF-01/PF-03, aislamiento por emisor y coordinación con PF-14/PF-17.
 - **PF-13 — alícuotas por fila, análisis para la próxima versión:** evaluar
   cuándo conviene declarar «IVA %» en una columna y cuándo conservar un valor
   fijo en la plantilla, usando las tasas ya soportadas (0 %, 10,5 %, 21 % y
@@ -167,10 +177,14 @@ operativos confirmados:
   parciales, su progreso y la recuperación de reservas terminales están cubiertos
   por el [contrato del parche cerrado](docs/agents/pf-13-17-reintentos-seguros-parche.md). Alcance restante en el
   [portafolio](docs/agents/development-portfolio.md).
-- **PF-13/PF-15/PF-17 — cierre por fila y rendimiento, P2:** registrar en el
-  historial interno qué factura autorizada resolvió cada fila y marcar los
-  borradores sustituidos. Medir por separado cola, preparación, respuesta de
-  ARCA y persistencia. Reutilizar la conciliación y el seguimiento del corte P1.
+- **PF-13/PF-15/PF-17 — cierre por fila y rendimiento, P2.** Extender el
+  [seguimiento interno](docs/agents/development-portfolio.md#recuperación-de-lotes-de-emisión-masiva)
+  a cada fila resuelta, identificar borradores sustituidos y medir por etapa
+  el tiempo de procesamiento.
+- **PF-17/PF-13 — consumidor final en emisión manual, sin prioridad asignada.**
+  Admitir facturas B/C con nombre y sin documento cuando corresponda.
+  Aplicar la [regla común de identificación](docs/agents/development-portfolio.md#consumidor-final-en-emisión-manual)
+  antes de emitir.
 - **PF-17 — claridad del documento del receptor, P3:** mostrar «Sin identificar»
   cuando se acredite el tipo documental 99. Conservar nombre y condición IVA
   por separado, sin inferir consumidor final por falta de documento. Si la
@@ -185,16 +199,11 @@ operativos confirmados:
   usuario de la última emisión confirmada y desplegar la actividad histórica al
   seleccionarlo, conservando la vista compacta. Ubicación, atribución y aceptación en el
   [diseño de actividad de lotes](docs/agents/pf-17-actividad-lotes-design.md).
-- **PF-17 — UI de emisión masiva, P2:** compactar la preparación,
-  mantener a la vista el resumen de requisitos y distinguir el archivo nuevo
-  del historial. Hacer evidentes el tipo FC/NC/ND del perfil y los datos efectivos
-  del receptor y las fechas, diferenciando Excel, constantes y perfil; evitar
-  seleccionar una configuración de notas al preparar facturas sin advertirlo.
-  Coordinar con plantillas y duplicados PF-13, actividad PF-15 y
-  almacenamiento PF-10. El diseño se revisará con el usuario en la aplicación
-  local y podrá ajustarse antes de subir la implementación al repositorio
-  remoto. Alcance y aceptación en el
-  [diseño de UI de emisión masiva](docs/agents/pf-17-lotes-ui-design.md).
+- **PF-17 — preparación de lotes, P2.** Compactar la configuración, mantener
+  visibles los requisitos y distinguir el archivo nuevo del historial. Aclarar
+  el tipo de comprobante del perfil y el origen de los datos del receptor y
+  las fechas. El [diseño de emisión masiva](docs/agents/pf-17-lotes-ui-design.md)
+  coordina PF-13, PF-15 y PF-10 y requiere revisión local con el usuario.
 - **PF-18/PF-17 — dashboard mensual, P2:** mostrar cantidad y total en pesos del
   mes actual y anterior según fecha del comprobante, con mes/año y alcance
   explícitos; descontar notas de crédito del importe. El último comprobante
