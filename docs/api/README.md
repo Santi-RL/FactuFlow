@@ -1232,6 +1232,10 @@ también a los clientes web de orígenes ya autorizados; no amplía esos orígen
 ni sus permisos. La web lo prefiere a datos del listado/detalle que hayan quedado
 desactualizados, conservando el fallback anterior si la respuesta no lo incluye.
 
+Cada hoja indica su número y el total de páginas del comprobante en el margen
+inferior. La numeración es la misma en la vista previa y la descarga y se
+reinicia en cada PDF del ZIP.
+
 En factura, nota de crédito y nota de débito B/C a consumidor final, la vista
 previa del PDF, la descarga y el ZIP muestran las
 [leyendas de orientación al consumidor](../agents/pf-04-pdf-representacion-fiscal-design.md#orientación-al-consumidor-en-caba-y-pba)

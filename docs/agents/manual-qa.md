@@ -101,6 +101,12 @@ decimales extensos: sin superposición, recortes ni datos perdidos; QR, CAE,
 fecha y, para monedas distintas de PES, moneda/cotización legibles. Una factura
 corriente debe conservar una página.
 
+Verificar en vista previa, descarga y ZIP que cada hoja tenga un único número
+centrado en el margen inferior y que el total coincida con el visor. Probar
+«Pág. 1/1» y una secuencia de tres o más hojas. Revisar el último renglón de
+cada hoja y el caso en que apenas entran totales, leyendas, QR y CAE. El cierre
+debe mantenerse unido y la cuenta debe reiniciarse en cada PDF del ZIP.
+
 ### Orientación al consumidor
 
 Con comprobantes sintéticos, revisar vista previa, descarga individual y ZIP.

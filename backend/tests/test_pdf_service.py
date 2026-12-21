@@ -2,6 +2,7 @@
 
 import base64
 import json
+import re
 import pytest
 from unittest.mock import Mock
 from datetime import date
@@ -97,6 +98,12 @@ def comprobante_mock(empresa_mock, cliente_mock, punto_venta_mock):
     comprobante.punto_venta = punto_venta_mock
     comprobante.items = []
     return comprobante
+
+
+def verificar_numeracion(paginas):
+    for numero, pagina in enumerate(paginas, start=1):
+        texto = pagina.extract_text()
+        assert re.findall(r"Pág\.\s*(\d+/\d+)", texto) == [f"{numero}/{len(paginas)}"]
 
 
 class TestPDFService:
@@ -196,6 +203,7 @@ class TestPDFService:
         assert pdf_service._generar_qr_payload_arca(comp, lectura) == qr
         paginas = PdfReader(BytesIO(pdf)).pages
         assert len(paginas) == (2 if cantidad == 30 else 1)
+        verificar_numeracion(paginas)
         texto = " ".join(paginas[-1].extract_text().split())
         for pagina in paginas[:-1]:
             assert "Teléfono Gratuito" not in pagina.extract_text()
@@ -212,15 +220,55 @@ class TestPDFService:
             )
             assert paginas[-1].images
 
-    async def test_nota_muestra_asociado_conservado_en_el_pdf(
-        self, pdf_service, comprobante_mock, empresa_mock
+    @pytest.mark.parametrize("tipo,cantidad", [(6, 13), (1, 75)])
+    def test_paginacion_de_factura_extensa_sin_leyendas(
+        self, pdf_service, comprobante_mock, empresa_mock, tipo, cantidad
     ):
-        comprobante_mock.tipo_comprobante = 8
+        comp = comprobante_mock
+        comp.tipo_comprobante = tipo
+        comp.subtotal = Decimal(1000 * cantidad)
+        comp.iva_21 = Decimal(210 * cantidad)
+        comp.total = comp.subtotal + comp.iva_21
+        comp.items = [
+            SimpleNamespace(
+                codigo=f"A{i:03d}",
+                descripcion="Servicio de mantenimiento",
+                cantidad=1,
+                precio_unitario=1000,
+                subtotal=1000,
+            )
+            for i in range(cantidad)
+        ]
+        pdf = pdf_service._generar_pdf_sync(comp, empresa_mock, None)
+        paginas = PdfReader(BytesIO(pdf)).pages
+        if cantidad == 75:
+            assert len(paginas) >= 3
+        verificar_numeracion(paginas)
+        texto = " ".join(pagina.extract_text() for pagina in paginas)
+        assert re.findall(r"A\d{3}\b", texto) == [item.codigo for item in comp.items]
+        assert texto.count("CAE N°") == 1
+        cierre = paginas[-1].extract_text()
+        assert "Importe Total" in cierre and "CAE N°" in cierre
+        assert paginas[-1].images
+
+    @pytest.mark.parametrize("tipo,factura,letra", [(8, 6, "B"), (3, 1, "A")])
+    async def test_nota_muestra_asociado_conservado_en_el_pdf(
+        self, pdf_service, comprobante_mock, empresa_mock, tipo, factura, letra
+    ):
+        comprobante_mock.tipo_comprobante = tipo
+        if letra == "A":
+            comprobante_mock.iva_10_5 = Decimal("0.01")
+            comprobante_mock.iva_27 = Decimal("0.27")
+            comprobante_mock.total = Decimal("90750.28")
+        else:
+            comprobante_mock.fecha_emision = date(2026, 11, 21)
+            comprobante_mock.receptor_condicion_iva = "CF"
+            comprobante_mock.receptor_domicilio = "Calle 2, CABA"
         lectura = lectura_actual(comprobante_mock, empresa_mock).model_copy(
             update={
                 "comprobantes_asociados": [
                     AsociadoLectura(
-                        tipo_comprobante=6,
+                        tipo_comprobante=factura,
                         punto_venta=4,
                         numero=12,
                         fecha=date(2026, 2, 1),
@@ -234,11 +282,14 @@ class TestPDFService:
         )
         documento = PdfReader(BytesIO(pdf))
         assert len(documento.pages) == 1
+        verificar_numeracion(documento.pages)
         texto = " ".join(documento.pages[0].extract_text().split())
         assert "NOTA DE CRÉDITO" in texto
         assert "Comprobante asociado" in texto
-        assert "FACTURA B" in texto and "00004-00000012" in texto
+        assert f"FACTURA {letra}" in texto and "00004-00000012" in texto
         assert "01/02/2026" in texto
+        if letra == "B":
+            assert "147" in texto and "Línea 148" in texto
 
     @pytest.mark.parametrize("tipo", [1, 2, 3])
     async def test_pdf_a_discrimina_iva_guardado_sin_reconstruir_bases(

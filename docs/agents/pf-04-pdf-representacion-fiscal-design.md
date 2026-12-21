@@ -63,6 +63,20 @@ emisiones con ese campo, conservar el lector compatible en todos los procesos
 que lean evidencia, incluidos recuperación y traslado. No borrar ni modificar
 evidencia para hacerla compatible con versiones anteriores.
 
+## Numeración de las hojas
+
+El margen inferior de cada hoja A4 muestra una única marca «Pág. actual/total»
+centrada. WeasyPrint resuelve ambos valores al paginar cada PDF de factura,
+NC o ND, incluida cada entrada del ZIP. El número de página es independiente
+del punto de venta y del número fiscal. Los totales, las leyendas aplicables,
+el QR y el CAE siguen en el cuerpo del documento, sin repetirse en el margen.
+
+Es un cambio de presentación de nivel 1 compartido entre vista previa, descarga
+y ZIP. No hay cambios en datos, solicitudes a ARCA, validaciones ni emisiones.
+Verificar con PDF real de una, dos y más hojas, detalle completo, cierre legible
+con y sin leyendas y reinicio del contador en cada archivo. Para revertir basta
+restablecer la plantilla y sus estilos conservando el lector de evidencia.
+
 ## IVA y legibilidad
 
 Fecha: 10/10/2026. Riesgo: Nivel 2. Reparación autorizada por Santi durante
@@ -93,8 +107,8 @@ consultas ni imponer una reparación de datos históricos.
 
 Códigos, descripciones y números extensos se ajustan al ancho de su celda,
 sin truncar ni convertir a float. Los comprobantes corrientes conservan una
-página A4 y QR/CAE legibles. Un detalle extenso puede ocupar más páginas;
-este corte no rediseña la paginación ni su contador preexistente.
+página A4 y QR/CAE legibles. Un detalle extenso puede ocupar más páginas,
+numeradas de acuerdo con el total de hojas del documento.
 
 Esta regla y su matriz describen el corte implementado. Para el precio
 unitario, el [corte de formato argentino](pf-17-13-formato-argentino-design.md#precio-unitario-en-comprobantes)

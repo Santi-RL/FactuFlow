@@ -236,7 +236,10 @@ async def test_destino_por_documento_en_preview_descarga_y_zip(
     ids = [comp.id for comp in comps]
 
     def cantidad_leyendas(pdf):
-        texto = " ".join(PdfReader(BytesIO(pdf)).pages[0].extract_text().split())
+        paginas = PdfReader(BytesIO(pdf)).pages
+        assert len(paginas) == 1
+        texto = " ".join(paginas[0].extract_text().split())
+        assert texto.count("Pág. 1/1") == 1
         return texto.count(LEYENDA_CABA)
 
     for sufijo in ("/preview", ""):

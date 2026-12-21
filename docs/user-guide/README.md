@@ -400,7 +400,9 @@ Si el comprobante está autorizado, verás:
 - El PDF muestra `ORIGINAL`, letra y código de comprobante, emisor, receptor,
   período facturado, detalle, totales, CAE, vencimiento CAE y QR ARCA en una
   formato A4 con ubicaciones principales similares a la factura oficial ARCA.
-  Las facturas corrientes ocupan una hoja; un detalle extenso puede ocupar más.
+  Las facturas corrientes ocupan una hoja. Si el detalle ocupa varias,
+  el pie de cada hoja indica su número y el total de páginas del comprobante,
+  por ejemplo «Pág. 2/3». La numeración vuelve a empezar en cada PDF del ZIP.
 - En facturas y notas de crédito y débito B y C a consumidor final, con o sin
   documento, el PDF muestra los teléfonos de orientación debajo de los totales
   y antes del QR. Pueden aparecer juntos el 147 de CABA y el 148 de la
