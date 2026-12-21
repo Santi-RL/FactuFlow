@@ -23,8 +23,9 @@ Reglas vigentes desde 2026-05-22:
 - La reanudación de lotes conserva la numeración reservada y ajusta cada envío
   a la capacidad vigente de ARCA. El tramo siguiente se habilita después de
   verificar los CAE del anterior.
-- Se actualizaron las dependencias de herramientas del frontend observadas por
-  la auditoría y se fijó una versión de OpenTelemetry compatible con FastAPI.
+- Se actualizaron las herramientas de desarrollo del frontend, entre ellas
+  Vite y `semver`, para corregir los avisos de la auditoría. También se fijó
+  una versión de OpenTelemetry compatible con FastAPI.
 - Las facturas y notas de crédito y débito B y C a consumidor final incluyen
   las leyendas de CABA y de la provincia de Buenos Aires que correspondan.
   El PDF las muestra debajo de los totales y antes del QR.
