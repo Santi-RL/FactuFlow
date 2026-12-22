@@ -18,6 +18,9 @@ Reglas vigentes desde 2026-05-22:
 
 ## [Unreleased]
 
+- Dependabot agrupa parches de herramientas de desarrollo y propone cambios
+  menores y parches una vez al mes. Las correcciones de seguridad mantienen su
+  prioridad inmediata, incluso si requieren una versión mayor.
 - La conciliación registra juntos los CAE comprobados en cada página y reduce
   las esperas por bloqueo en lotes grandes.
 - La reanudación de lotes conserva la numeración reservada y ajusta cada envío

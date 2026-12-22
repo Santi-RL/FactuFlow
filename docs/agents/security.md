@@ -49,24 +49,29 @@ La configuración versionada vive en
 [`.github/dependabot.yml`](../../.github/dependabot.yml) y se aplica desde la
 rama predeterminada del repositorio. Revisa npm en `frontend/`, los archivos
 requirements de ejecución y desarrollo en `backend/` y las referencias de GitHub Actions.
-Las actualizaciones ordinarias se programan los lunes a las 09:00 en
-`America/Argentina/Buenos_Aires`, con límites de tres PRs npm, tres Python y dos
-de Actions. Esos límites y la revisión semanal no limitan las propuestas de
-seguridad.
 
-- Vitest y su proveedor de cobertura avanzan juntos, incluidas actualizaciones
-  mayores y de seguridad, por su compatibilidad de versiones.
-- ESLint, pytest y Actions agrupan únicamente cambios menores y parches;
-  las demás actualizaciones se revisan en PRs individuales. No se ignoran
-  versiones mayores ni dependencias fiscales, criptográficas, de PDF o persistencia.
-- Alertas y actualizaciones automáticas de seguridad son ajustes de GitHub,
-  independientes del archivo de revisiones ordinarias. Comprobarlos en la
-  configuración de seguridad del repositorio; la ausencia de un PR no demuestra
-  que no existan vulnerabilidades ni que haya una corrección disponible.
-- Dependabot propone cambios: no fusiona ni despliega. Cada PR conserva las
-  puertas de CI y la revisión proporcional al riesgo. Un salto mayor puede
-  requerir adaptar código, configuración y compatibilidad; no aprobarlo sólo
-  porque se generó automáticamente.
+- **Seguridad.** Mantener activas las alertas y las propuestas automáticas de
+  corrección en GitHub. Revisarlas al recibirlas, incluso si exigen una versión
+  mayor. La frecuencia mensual, el filtro `allow.update-types` y los límites
+  de PR ordinarios no restringen esas correcciones. Contrastar las alertas
+  con ambas auditorías de CI aunque falte un PR o una versión corregida.
+- **Mantenimiento mensual.** El primer día de cada mes a las 09:00 en
+  `America/Argentina/Buenos_Aires`, buscar versiones menores y parches.
+  Admitir hasta dos PR ordinarios abiertos de npm, dos de Python y uno de
+  GitHub Actions. El límite es simultáneo, no una cuota mensual.
+- **Compatibilidad.** Vitest y su proveedor de cobertura avanzan juntos,
+  también en las propuestas de seguridad. Agrupar versiones menores y
+  parches de ESLint, pytest y Actions por separado. Agrupar solo parches de
+  desarrollo dentro de cada familia de compilación Vue, estilos y calidad
+  de Python. Revisar individualmente las dependencias fiscales, de
+  autenticación, criptografía, PDF y persistencia.
+- **Revisión trimestral.** Comparar los manifiestos con las versiones mayores
+  disponibles y actualizar el [inventario de migraciones](development-portfolio.md#mantenimiento-de-dependencias).
+  Planificar cada migración ordinaria por separado con pruebas de sus consumidores.
+  Las propuestas automáticas de mantenimiento excluyen esos saltos en los tres
+  ecosistemas.
+- Cada PR requiere revisión manual y las puertas de CI correspondientes. La
+  configuración de Dependabot no autoriza fusiones ni despliegues.
 - Las imágenes Docker quedan fuera de esta configuración inicial. Node, Python
   y PostgreSQL requieren coordinar contratos de versiones y validar las imágenes
   correspondientes; el bot no sustituye esa comprobación.

@@ -1,14 +1,20 @@
 # Propuestas de actualización; revisión manual y CI obligatoria antes del merge.
+# allow.update-types solo filtra actualizaciones ordinarias. Las correcciones
+# de seguridad pueden requerir una versión mayor y se revisan al recibirlas.
 version: 2
 updates:
   - package-ecosystem: "npm"
     directory: "/frontend"
     schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: "monthly"
       time: "09:00"
       timezone: "America/Argentina/Buenos_Aires"
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 2
+    allow:
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
     groups:
       # Vitest y su proveedor de cobertura requieren versiones coordinadas.
       vitest:
@@ -33,15 +39,38 @@ updates:
         update-types:
           - "minor"
           - "patch"
+      compilacion-vue:
+        applies-to: "version-updates"
+        dependency-type: "development"
+        patterns:
+          - "vite"
+          - "@vitejs/plugin-vue"
+          - "vue-tsc"
+          - "typescript"
+        update-types:
+          - "patch"
+      estilos:
+        applies-to: "version-updates"
+        dependency-type: "development"
+        patterns:
+          - "tailwindcss"
+          - "@tailwindcss/postcss"
+          - "postcss"
+        update-types:
+          - "patch"
 
   - package-ecosystem: "pip"
     directory: "/backend"
     schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: "monthly"
       time: "09:00"
       timezone: "America/Argentina/Buenos_Aires"
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 2
+    allow:
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
     groups:
       pytest:
         applies-to: "version-updates"
@@ -52,15 +81,27 @@ updates:
         update-types:
           - "minor"
           - "patch"
+      calidad-python:
+        applies-to: "version-updates"
+        dependency-type: "development"
+        patterns:
+          - "black"
+          - "ruff"
+        update-types:
+          - "patch"
 
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: "monthly"
       time: "09:00"
       timezone: "America/Argentina/Buenos_Aires"
-    open-pull-requests-limit: 2
+    open-pull-requests-limit: 1
+    allow:
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
     groups:
       acciones:
         applies-to: "version-updates"

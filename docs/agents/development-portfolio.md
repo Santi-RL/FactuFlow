@@ -1,6 +1,6 @@
 # Portafolio activo de desarrollo
 
-Última revisión: 21/12/2026
+Última revisión: 22/12/2026
 
 Estado: VIGENTE.
 
@@ -63,6 +63,38 @@ la operación productiva.
 | PF-18 | Más adelante | P2/P3 | P2: resumen mensual y cronología; P3: ícono de certificado, distribución e integraciones | PF-04/PF-15 para moneda e historia y PF-17 para UX; [dashboard](pf-18-dashboard-mensual-design.md); PF-10/PF-16 para distribución |
 
 ## Trabajo agrupado por línea
+
+### Mantenimiento de dependencias
+
+**Ahora, seguridad.** Confirmar las versiones afectadas en los manifiestos y
+archivos de bloqueo antes de cada cambio. Resolver por separado los avisos
+que impiden integrar código. Las versiones propuestas son referencias para
+la evaluación y deben revalidarse al abrir cada unidad.
+
+| Dependencia y propuesta | Validación requerida |
+| --- | --- |
+| Zeep 4.3.3 a 5.0.0 ([#170](https://github.com/Santi-RL/FactuFlow/pull/170)) | Aplicar el [checklist fiscal](fiscal-change-checklist.md). Probar WSAA y WSFE simulados, errores SOAP, tiempos de espera y recuperación sin repetir solicitudes inciertas de CAE. |
+| pypdf 6.21.4 a 7.2.0 ([#171](https://github.com/Santi-RL/FactuFlow/pull/171)) | Probar lectura de constancias de ARCA y puntos de venta con documentos válidos, dañados y extensos. Conservar límites, rechazos y datos extraídos. |
+| Axios 1.20.0 a 1.21.0 ([#172](https://github.com/Santi-RL/FactuFlow/pull/172)) | Verificar autenticación, errores de red, descargas y ausencia de reenvíos automáticos de emisión. |
+| `parse5` y `postcss-selector-parser` | Verificar las versiones transitivas en el archivo de bloqueo, la instalación limpia, las pruebas del frontend y la compilación de estilos. |
+| Pillow | Revisar el uso de imágenes y QR, la exposición y las mitigaciones disponibles mientras falte una corrección. Revalidar los avisos antes de cerrar. |
+
+**Revisión trimestral, migraciones ordinarias.** Confirmar que cada cambio
+aporta soporte o compatibilidad y validar por separado los siguientes usos.
+
+| Dependencia y propuesta | Validación requerida |
+| --- | --- |
+| mypy 1.8.0 a 2.4.1 ([#125](https://github.com/Santi-RL/FactuFlow/pull/125)) | Confirmar su uso y comparar diagnósticos con la configuración y los tipos del backend. |
+| qrcode 7.4.2 a 8.2 ([#126](https://github.com/Santi-RL/FactuFlow/pull/126)) | Decodificar QR de facturas y notas de una y varias hojas, en descarga y ZIP. Cotejar los datos fiscales. |
+| Pinia 2.3.1 a 4.1.0 ([#127](https://github.com/Santi-RL/FactuFlow/pull/127)) | Verificar sesión, cambio de emisor y aislamiento del estado de lotes. |
+| jsdom 30.0.1 a 31.0.1 ([#128](https://github.com/Santi-RL/FactuFlow/pull/128)) | Comprobar Vitest, eventos y vista previa de PDF, y contrastar con el navegador. |
+| Vue Router 4.6.4 a 5.5.1 ([#129](https://github.com/Santi-RL/FactuFlow/pull/129)) | Probar permisos, redirecciones, acceso directo y navegación al cambiar de emisor. |
+
+El [grupo de pytest y pytest-asyncio](https://github.com/Santi-RL/FactuFlow/pull/124)
+forma parte del mantenimiento mensual. Revalidar la colección, los grupos
+de pruebas y la cobertura sobre la base actualizada. Para cada unidad aplicar
+la [política de Dependabot](security.md#propuestas-de-dependabot) y las
+[auditorías de CI](change-quality-gates.md#alcance-de-la-auditoría-de-dependencias).
 
 ### Recuperación de lotes de emisión masiva
 

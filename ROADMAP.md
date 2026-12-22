@@ -1,6 +1,6 @@
 # Roadmap de FactuFlow
 
-Última revisión: 21/12/2026
+Última revisión: 22/12/2026
 
 Estado: VIGENTE.
 
@@ -42,6 +42,15 @@ reparaciones fiscales preservan la comparación y recuperación aceptadas: cada 
 puede integrarse al cumplir su contrato y sus checks, sin esperar una reparación
 conjunta de todo el proyecto. Las capacidades nuevas esperan el cierre de los
 P1 que afectan sus consumidores.
+
+### Seguridad de dependencias
+
+**Prioridad inmediata para integrar cambios de código.** Evaluar la migración
+a Zeep 5 y pypdf 7 para corregir los avisos de seguridad. Atender también
+Axios, `parse5`, `postcss-selector-parser` y Pillow. Si falta una versión
+corregida, evaluar la exposición y las mitigaciones sin omitir las auditorías.
+Verificar los consumidores afectados y recuperar la CI verde antes de integrar.
+Ver el [alcance y los criterios de aceptación](docs/agents/development-portfolio.md#mantenimiento-de-dependencias).
 
 ### Puerta de release y despliegue
 
@@ -135,6 +144,11 @@ Política de actualización, límites y aceptación en el
 
 Estas líneas están aceptadas, pero no deben desplazar problemas fiscales u
 operativos confirmados:
+
+- **Migraciones mayores ordinarias.** En la revisión trimestral evaluar
+  mypy 2, qrcode 8, Pinia 4, jsdom 31 y Vue Router 5 por separado. Priorizar
+  compatibilidad y soporte, y adelantar cualquier corrección de seguridad.
+  Consultar el [inventario y las pruebas por dependencia](docs/agents/development-portfolio.md#mantenimiento-de-dependencias).
 
 - **PF-12/PF-14 — «Olvidé mi contraseña», sin prioridad asignada:** considerar
   recuperación autónoma mediante un canal verificado y una prueba de identidad
