@@ -1,7 +1,7 @@
 # PF-17 — UI compacta de emisión masiva
 
 Fecha: 05/09/2026.
-Última revisión: 09/10/2026.
+Última revisión: 21/12/2026.
 
 Estado: dirección de cambio aceptada; implementación y revisión visual local
 pendientes. Este documento prepara el trabajo futuro, sin modificar runtime.
@@ -15,7 +15,8 @@ contexto para prevenir duplicaciones. Usuarios administrativos y contables no
 deben necesitar conocimientos de informática para interpretar la pantalla.
 
 PF-17 es dueño de esta distribución, claridad y accesibilidad. Prioridad P2 de
-usabilidad operativa, horizonte «Más adelante», sin cambiar el orden vigente.
+usabilidad operativa, horizonte «Más adelante», excepto el corte de ancho
+completo desde «Validar archivo», solicitado para la próxima versión en el roadmap.
 La dirección está aceptada; medidas, disposición responsive y textos finales
 se validarán con el usuario en una versión local de la aplicación antes de
 subir la implementación al repositorio remoto. No se requiere Figma.
@@ -56,6 +57,41 @@ el rechazo de CUIT con consumidor final son responsabilidad del
 
 ## Composición propuesta para revisar localmente
 
+### Ancho completo desde «Validar archivo»
+
+- Desde «Validar archivo» hasta el final de la pantalla, usar todo el ancho útil
+  de la ventana, con márgenes de lectura, sin reservar la franja del menú lateral.
+  Incluye configuración, validación, resumen, totales y detalle del lote.
+- Mantener estables los anchos, columnas y posiciones al desplazarse. No
+  exigir que se pliegue el menú ni plegarlo automáticamente al bajar.
+  Adaptar la distribución cuando cambie el tamaño de la ventana.
+- Limitar los ajustes de navegación y cabecera a esta pantalla. Conservar
+  acceso al menú, al emisor activo y a las acciones, sin perder el foco.
+- El historial debe seguir accesible sin quitar al lote activo el ancho que
+  necesitan sus totales. Revisar su posición debajo o una presentación secundaria
+  con el usuario y evitar una segunda columna que comprima los importes.
+- Distribuir las tarjetas según el espacio real de su contenedor, sin forzar
+  cinco columnas por el ancho global de la pantalla. Mantener importes completos,
+  moneda y decimales legibles, sin recortes, superposiciones ni reducción de letra
+  que dificulte la revisión. Conservar valores, redondeos y cálculos.
+- Aplicar la [revisión local con el usuario](#implementación-y-revisión-local-con-el-usuario)
+  a este ajuste antes de publicar, sin adelantar el resto del rediseño.
+
+#### Matriz de pantallas y aceptación del corte
+
+Probar 768 y 1080 px como anchos útiles de ventana y también como alturas de
+las pantallas de referencia. Registrar la resolución, la escala del sistema,
+el zoom y las dimensiones útiles del navegador en cada prueba.
+
+| Prueba futura | Resultado requerido |
+|---|---|
+| Pantallas de referencia 1366 × 768 y 1920 × 1080 con navegador maximizado | Se aprovecha el área útil. Los importes se ven completos y las acciones quedan accesibles. |
+| Ventanas de 1280 × 720 y 1440 × 900, navegación con teclado | Revisar la altura disponible, el orden del foco y el acceso a las acciones. Conservar las pruebas en móvil y con lector de pantalla de la [matriz general](#matriz-de-aceptación). |
+| Ventanas con 768 y 1080 px de ancho útil, además de anchos intermedios y alrededor de cada cambio de distribución | Tarjetas y controles se reorganizan al redimensionar, sin desbordes ni truncamiento de importes. |
+| Escala del sistema de 100 %, 125 % y 150 % en ambas pantallas de referencia y zoom del navegador de 100 %, 125 % y 200 % | Legibilidad y acceso a todos los controles sin exigir una escala particular al usuario. |
+| Ir desde la preparación hasta los totales y el detalle y volver, con archivo seleccionado y lote validado | Menú, columnas y foco estables, sin saltos de contenido. |
+| Importes largos, errores, duplicados, procesamiento, finalización e historial abierto | Valores íntegros, alertas visibles y acciones fiscales disponibles según el estado en cada ancho. |
+
 ### Cabecera y preparación del archivo
 
 - Mostrar el emisor de forma inequívoca y mantener ese contexto visible durante
@@ -84,9 +120,10 @@ el rechazo de CUIT con consumidor final son responsabilidad del
 
 ### Configuración fiscal y resumen que acompaña la carga
 
-- En escritorio, dar la mayor parte del ancho al formulario y usar una columna
-  lateral más estrecha para el resumen. Su contenido debe acompañar el scroll
-  dentro de la preparación, sin una caja vacía estirada hasta el final.
+- Dentro del área de ancho completo, priorizar el formulario. Si hay espacio
+  en escritorio, ubicar el resumen en una columna interna más estrecha que
+  acompañe el desplazamiento durante la preparación. Evitar una caja vacía
+  hasta el final y conservar todo el ancho para los resultados y totales.
 - Mantener el estado de requisitos y «Validar lote» próximos y accesibles al
   completar campos. Su ubicación exacta y la conveniencia de conservar las dos
   posiciones actuales del botón se decidirán en la revisión local, siempre con
@@ -150,6 +187,19 @@ el rechazo de CUIT con consumidor final son responsabilidad del
 
 ### Acciones secundarias y lenguaje
 
+- Para los fallidos, aplicar el [contrato de diagnóstico y recuperación](pf-13-17-diagnostico-recuperacion-lotes-design.md).
+  Mantener visibles el motivo y la acción disponible. Permitir seleccionar,
+  excluir y preparar sin emitir. Evitar una acción genérica de repetir todos
+  los fallidos.
+- En errores de importación, mostrar juntos los problemas independientes que
+  puedan determinarse en esa lectura, con fila, columna/origen efectivo, valor
+  recibido y corrección necesaria. Evitar rondas sucesivas por campos conocidos,
+  sin fabricar errores que dependan de un dato aún inválido. Reutilizar PF-13.
+- En coincidencias, identificar las filas originales, los campos que coinciden
+  y si corresponden al mismo archivo o a un lote anterior. Distinguir cantidad
+  de registros de cantidad de coincidencias. Otra fila puede ser un servicio
+  distinto del mismo cliente. Conservar todas las filas y la revisión explícita
+  del control de duplicados.
 - Ubicar limpieza/compactación dentro de «Otras acciones» o un bloque plegable
   equivalente. Mantener advertencias y confirmaciones al entrar en esa acción.
   No plegar por este motivo errores, incertidumbre o resolución necesaria.
@@ -219,6 +269,7 @@ para quienes usan FactuFlow al emitir.
 | Todos los requisitos completos | Estado de preparación correcto, sin alarma fija ni afirmación de validación fiscal ya realizada. |
 | Archivo nuevo junto a lote anterior completado | Contextos inequívocos; navegar por historial conserva el borrador del mismo emisor. |
 | Validación con errores o advertencia de duplicación | Mensajes accionables, controles vigentes y retorno principal de duplicados conservados. |
+| Varios errores independientes o servicios repetidos | Problemas localizables por fila y columna. Las coincidencias explican origen y campos, sin eliminar filas ni confundir coincidencias con registros. |
 | Preparado, procesando, completado, parcial e incierto | Resumen y acciones corresponden al estado; importes acreditados separados de pendientes, sin éxito anticipado. |
 | Lote compactado, totales ausentes o error de consulta | Alcance y límite explícitos; nunca cero inventado ni suma de una página parcial. |
 | Selección de lote, actividad, polling y respuestas atrasadas | Un clic abre la actividad correcta; consulta y refresco no pierden preparación ni cambian foco inesperadamente. |

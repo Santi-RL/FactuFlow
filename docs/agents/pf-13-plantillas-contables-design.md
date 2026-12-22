@@ -1,7 +1,7 @@
 # PF-13 — plantillas contables e interpretación fiscal
 
 Fecha: 04/09/2026.
-Última revisión: 09/10/2026.
+Última revisión: 21/12/2026.
 
 Estado: alcance incorporado al roadmap; implementación pendiente. Este documento
 define el resultado futuro y las decisiones por cerrar, no capacidades actuales.
@@ -19,9 +19,11 @@ PF-17 aporta claridad y accesibilidad. PF-14 acompaña los contratos y mensajes;
 PF-12 sólo interviene si el diseño de persistencia lo necesita. No se crea un
 constructor paralelo ni se retoma el rediseño de lotes cerrado en
 [`lotes-ux-redesign.md`](lotes-ux-redesign.md). Se mantienen el horizonte «Más
-adelante» y P2 para esta ampliación del constructor. El corte acotado P1 de
-[fidelidad del receptor](pf-13-receptores-importacion-design.md) se ejecuta antes
-y aporta la regla compartida, sin adelantar todo el rediseño.
+adelante» y P2 para esta ampliación del constructor. La
+[fidelidad del receptor](pf-13-receptores-importacion-design.md) ya aporta
+la regla compartida. El [vencimiento desde Excel](#vencimiento-desde-excel)
+tiene alcance propio para la próxima versión y puede resolverse con el
+constructor actual.
 
 La evolución posterior de la pantalla de carga se coordina con el
 [diseño de UI de lotes PF-17](pf-17-lotes-ui-design.md). Aquel organiza la
@@ -32,15 +34,10 @@ La evidencia y las limitaciones están en la
 La propuesta respeta [`VISION.md`](../../VISION.md): conocimientos contables,
 sin programación, códigos internos ni nuevas confirmaciones rutinarias.
 
-La garantía compartida de condición IVA válida se resuelve antes en el
-[parche RG 5616](rg-5616-condicion-iva-receptor-parche.md). Este diseño la
-reutiliza; la ampliación del constructor conserva su horizonte y alcance.
-
-La revisión posterior del receptor confirmó pérdida de identificación y rechazo
-de CUIT con consumidor final. Son defectos separados de la matriz RG 5616; su
-corrección se concentra en el diseño P1. Este corte P2 reduce además correcciones
-manuales de etiquetas equivalentes y permite detectar valores fijos o perfiles
-que no representan el Excel antes de preparar una emisión.
+Reutilizar la validación de condición IVA del
+[parche RG 5616](rg-5616-condicion-iva-receptor-parche.md). El constructor
+P2 debe reconocer etiquetas equivalentes y permitir detectar valores fijos
+o perfiles que no representan el Excel antes de preparar una emisión.
 
 ## Resultado aceptado
 
@@ -63,9 +60,9 @@ que no representan el Excel antes de preparar una emisión.
 6. Conservar nombre/documento y procedencia para el control de duplicados de
    emisión masiva. Las repeticiones anónimas internas y las coincidencias con
    lotes anteriores se tratan según el diseño específico enlazado abajo.
-7. Aceptar alias inequívocos de condición fiscal, incluido «Monotributista» como
-   «Monotributo», espacios redundantes y diferencias de mayúsculas. Normalizar
-   vocabulario no autoriza inferir inscripción ni aceptar etiquetas desconocidas.
+7. Aceptar «Monotributista» como «Monotributo» e «IVA Exento» como «Exento».
+   Normalizar espacios redundantes y diferencias de mayúsculas sin inferir
+   inscripción ni aceptar etiquetas desconocidas.
 
 ## Decisión de producto: duplicados y receptor identificable
 
@@ -76,12 +73,11 @@ autorizada, presentación del usuario que solicitó la emisión, retorno princip
 y excepción con checkbox. Incluye casos anónimos, revalidación y coordinación
 simultánea.
 
-Este diseño de plantillas conserva la responsabilidad de leer la identidad y
-su procedencia sin pérdidas. La normalización que descarta documentos de
-consumidores finales y el rechazo general de CUIT con CF se corrigen en el
-[corte P1 de receptor](pf-13-receptores-importacion-design.md); el contrato de
-duplicados conserva su comparación y la identidad de entrada. No inventar
-identidad ni cambiar implícitamente el dato fiscal enviado a ARCA.
+La lectura conserva la identidad y su procedencia. El [corte P1 de
+receptor](pf-13-receptores-importacion-design.md) ya corrigió la pérdida de
+documentos de consumidores finales y el rechazo general de CUIT con CF.
+Conservar la comparación de duplicados y la identidad de entrada sin inventar
+datos ni cambiar implícitamente el dato fiscal enviado a ARCA.
 Las huellas históricas de idempotencia y reconciliación permanecen inmutables.
 
 ## Contrato contable
@@ -132,6 +128,11 @@ no se establece una prioridad silenciosa.
   regla P1: mantener documento y nombre, distinguir el tipo de identificación y
   mostrar diferencias reales entre dato aportado y configuración efectiva.
   No interpretar CUIT con CF como contradicción ni como receptor anónimo.
+- Mostrar «Tipo de documento» y «Número de documento» como campos distintos,
+  con encabezados configurables como «Tipo doc.» y «Núm. doc.». La plantilla
+  generada incluye ejemplos y explica qué dato espera cada uno. No deducir CUIT
+  frente a CUIL por longitud ni cambiar un documento explícito. Permitir
+  revisar tipo y número antes de validar.
 - A requiere documento CUIT, número válido, razón social y condición compatible.
   No imponer «A = sólo Responsable Inscripto»: también existen receptores
   monotributistas admitidos. La matriz se verifica con documentación y catálogos
@@ -198,6 +199,29 @@ contrato anterior. La ampliación de columnas se muestra en la plantilla generad
   no se presenta como una funcionalidad nueva; este corte facilita el mapeo y la
   revisión, sin reemplazar silenciosamente una fecha suministrada.
 
+### Vencimiento desde Excel
+
+**P2 operativa para la próxima versión.** Hoy el perfil exige una fecha de
+emisión personalizada para calcular vencimientos relativos. Permitir guardar
+«Mismo día de emisión» o «Fecha de emisión + días» cuando la fecha de emisión
+proviene del archivo, sin exigir una fecha fija ni una columna adicional de
+vencimiento. Sin archivo, mostrar la política y aclarar que falta la fecha base.
+
+Al validar, calcular sobre la fecha explícita de cada comprobante. «Mismo día
+de emisión» equivale a sumar cero días. Mostrar las fechas efectivas antes de
+confirmar y comprobar que coincidan en validación, revisión y solicitud
+preparada. Nunca usar el día actual. Conservar la validación de calendario,
+la compatibilidad del vencimiento, los modos vigentes, la confirmación fiscal
+y los lotes anteriores. Aplicar el [checklist fiscal](fiscal-change-checklist.md)
+antes de implementar.
+
+| Prueba del perfil y del lote | Resultado esperado |
+|---|---|
+| Guardar y volver a abrir ambos modos, con y sin archivo | Se conserva la política. Solo se muestran fechas resueltas cuando existe una base válida. |
+| Emisiones del 30/05/2026 y 31/05/2026 | Con cero días se mantienen las fechas. Al sumar cuatro días resultan 03/06/2026 y 04/06/2026, respectivamente. |
+| Cambio de año y año bisiesto | Un día después de 31/12/2026 y 28/02/2028 se obtiene 01/01/2027 y 29/02/2028, respectivamente. |
+| Emisión ausente o imposible, días negativos o no enteros | Indicar el dato que falta o debe corregirse, sin reemplazarlo por otra fecha ni preparar una solicitud inválida. |
+
 ### Fechas relativas y ajustes del perfil
 
 - Las políticas relativas se reservan para período de servicios o vencimiento;
@@ -209,8 +233,8 @@ contrato anterior. La ampliación de columnas se muestra en la plantilla generad
 - Si el archivo trae fechas de emisión distintas, no elegir silenciosamente
   la primera, la última ni una fecha mayoritaria para todo el lote. La revisión
   debe reflejar los valores efectivos por comprobante o el reemplazo uniforme
-  elegido explícitamente. La granularidad de las políticas relativas se cierra
-  antes de implementar, según la decisión pendiente de este documento.
+  elegido explícitamente. El vencimiento se resuelve por comprobante. Sigue
+  abierta la granularidad de las políticas del período de servicio.
 - Ajustar una fecha u otro valor después de elegir un perfil debe conservar la
   referencia al perfil de origen y su versión, distinguiendo los campos
   modificados y su procedencia efectiva. Mostrar «perfil con ajustes» o su
@@ -280,12 +304,11 @@ No reabrir contratos cerrados sin necesidad demostrada para esta unidad.
    mensajes con un Excel sintético representativo. Confirmar nombres completos
    y estructura con el archivo real si se usa como caso de aceptación privado.
 4. Resolver la división exacta de trabajo transversal con PF-14/PF-17 y confirmar
-   el corte a ejecutar. La ampliación P2 mantiene su horizonte; la fidelidad P1
-   se ejecuta aparte según el orden del roadmap.
-5. Cerrar la fecha base y granularidad de cada política relativa cuando la emisión
-   viene del Excel: cálculo por comprobante o base uniforme elegida por el usuario.
-   Definir compatibilidad con perfiles guardados y tratamiento de archivos con
-   fechas distintas; no inferir una base ni alterar las fechas aportadas.
+   el corte a ejecutar. La ampliación P2 consume la regla P1 ya implementada.
+5. Definir la compatibilidad con perfiles guardados para archivos con distintas
+   fechas de emisión. Para el período de servicio queda pendiente decidir entre
+   el cálculo por comprobante y una base uniforme elegida explícitamente.
+   No inferir esa base ni alterar las fechas aportadas.
 
 ## Matriz de aceptación obligatoria
 
@@ -293,7 +316,8 @@ No reabrir contratos cerrados sin necesidad demostrada para esta unidad.
 |---|---|
 | Tipo/letra | Las nueve combinaciones; tipo o letra fijos; código legacy; mixto A/B; vacíos, desconocidos, contradictorios y fracciones |
 | Receptor | A con CUIT válido/ausente/inválido; condición ausente/desconocida/incompatible; RI y monotributo admitidos; B/C con CF identificado o anónimo conforme al contrato P1, sin pérdida de documento |
-| Alias de condición | «Monotributista» equivale a «Monotributo»; espacios y mayúsculas normalizados; desconocidos no se convierten en CF ni se interpretan por CUIT |
+| Alias de condición | Verificar ambas equivalencias del punto 7 con diferencias de espacios y mayúsculas. Una etiqueta desconocida no se convierte en CF ni se interpreta por CUIT. |
+| Tipo y número documental | Encabezados configurables, ejemplos y valores revisables para CUIT, CUIL, DNI y tipo 99. Dos números de igual longitud mantienen el tipo informado. |
 | Asociados | FC con celdas vacías; NC/ND completas e incompletas; asociado incompatible; notas mixtas con facturas |
 | Mapeo | Encabezados duplicados tras normalizar; columnas sin nombre; posición fuera de archivo; hoja ausente; cambio de hoja; filas vacías y encabezado distinto de fila 1 |
 | Importes | Neto/IVA/total separados, cantidad 1 explícita, IVA fijo/columna, C con IVA incompatible, total requerido vacío, fórmula sin caché, precisión y diferencias de centavos |

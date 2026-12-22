@@ -1,6 +1,6 @@
 # Documentación para agentes
 
-Última revisión: 19/11/2026
+Última revisión: 21/12/2026
 
 Este índice evita reconstruir el proyecto leyendo historia irrelevante. Abrir
 sólo la fuente que gobierna la tarea actual.
@@ -82,14 +82,15 @@ o reduce una protección, detener la decisión e involucrar al usuario.
   [importes y previsualización fiscal común](pf-03-04-importes-previsualizacion-design.md).
   Separa corrección P1 implementada de admisibilidad/revisión, ampliación P2 de categorías y
   consumo por plantillas; preserva redondeos PF-03B.
-- PF-02/PF-04, recuperación legacy e individual implementadas:
-  [reconciliación fiscal integral](pf-02-04-reconciliacion-integral-design.md).
+- PF-02/PF-04. La [reconciliación fiscal integral](pf-02-04-reconciliacion-integral-design.md)
+  abarca la recuperación legacy, individual y por grupo.
   Distingue comparación legacy P1 de snapshot/recuperación moderna P2.
   El primer corte P2 incorpora evidencia previa versionada y comparación pura;
   el [segundo corte](pf-04-lecturas-historicas-design.md) implementa las
   lecturas históricas de emisor/punto. El
   [cierre moderno individual](pf-02-04-reconciliacion-integral-design.md#cierre-moderno-individual)
-  precede a la recuperación masiva pendiente.
+  y la [recuperación por grupo](pf-02-04-reconciliacion-integral-design.md#recuperación-moderna-de-lotes)
+  son la base del [seguimiento y la reanudación del lote](development-portfolio.md#recuperación-de-lotes-de-emisión-masiva).
 - PF-09, implementación futura:
   [WSAA coordinado y caché cifrada](pf-09-wsaa-coordinacion-cache-design.md).
 - PF-18/PF-09, implementación futura:
@@ -99,18 +100,22 @@ o reduce una protección, detener la decisión e involucrar al usuario.
   [recuperación y trazabilidad operativa](pf-11-15-recuperacion-trazabilidad-design.md).
 - PF-13/PF-17, contrato del control de emisión masiva:
   [prevención de duplicados en lotes](pf-13-duplicados-lotes-design.md).
-- PF-13/PF-17, implementación futura:
-  [plantillas contables](pf-13-plantillas-contables-design.md), incluidos alias
-  inequívocos y procedencia del receptor y fechas; no repite el corte P1.
+- PF-13/PF-17/PF-15. El [diagnóstico y la corrección de fallidos](pf-13-17-diagnostico-recuperacion-lotes-design.md)
+  amplían la recuperación del lote con selección visual y seguimiento interno.
+- PF-13/PF-17. El [vencimiento desde Excel](pf-13-plantillas-contables-design.md#vencimiento-desde-excel)
+  tiene alcance propio dentro del [diseño de plantillas](pf-13-plantillas-contables-design.md).
+  La ampliación prevista incluye alias inequívocos y procedencia del receptor y las fechas.
+- PF-17. Tanto el [ancho de la carga masiva](pf-17-lotes-ui-design.md#ancho-completo-desde-validar-archivo)
+  como la [UI compacta posterior](pf-17-lotes-ui-design.md) requieren revisión
+  visual del usuario en la aplicación local antes de publicar cada implementación.
+- PF-17/PF-13. La [emisión manual a consumidor final](development-portfolio.md#consumidor-final-en-emisión-manual)
+  reutiliza la regla de identificación del receptor.
 - PF-18/PF-17, implementación futura:
   [dashboard mensual y fechas de emisión](pf-18-dashboard-mensual-design.md).
 - PF-17, implementación futura:
   [períodos rápidos en Reporte de ventas](pf-17-reportes-periodos-design.md) y
   [usuario e historial de actividad de lotes](pf-17-actividad-lotes-design.md),
   este último con trazabilidad PF-15.
-- PF-17, implementación futura:
-  [UI compacta de emisión masiva](pf-17-lotes-ui-design.md), con revisión visual
-  del usuario en la aplicación local antes de publicar la implementación.
 
 El [portafolio](development-portfolio.md) distingue alcance aceptado de
 contratos técnicos todavía por cerrar. Un diseño futuro no significa que la
