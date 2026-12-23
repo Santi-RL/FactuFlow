@@ -45,11 +45,9 @@ P1 que afectan sus consumidores.
 
 ### Seguridad de dependencias
 
-**Prioridad inmediata para integrar cambios de código.** Evaluar la migración
-a Zeep 5 y pypdf 7 para corregir los avisos de seguridad. Atender también
-Axios, `parse5`, `postcss-selector-parser` y Pillow. Si falta una versión
-corregida, evaluar la exposición y las mitigaciones sin omitir las auditorías.
-Verificar los consumidores afectados y recuperar la CI verde antes de integrar.
+**Prioridad inmediata para integrar cambios de código.** Resolver
+CVE-2026-137940 en Pillow en cuanto haya una versión corregida. Mantener
+activas las auditorías y recuperar la CI verde antes de integrar.
 Ver el [alcance y los criterios de aceptación](docs/agents/development-portfolio.md#mantenimiento-de-dependencias).
 
 ### Puerta de release y despliegue

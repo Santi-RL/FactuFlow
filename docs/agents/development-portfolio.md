@@ -66,18 +66,22 @@ la operación productiva.
 
 ### Mantenimiento de dependencias
 
-**Ahora, seguridad.** Confirmar las versiones afectadas en los manifiestos y
-archivos de bloqueo antes de cada cambio. Resolver por separado los avisos
-que impiden integrar código. Las versiones propuestas son referencias para
-la evaluación y deben revalidarse al abrir cada unidad.
+**Ahora, seguridad de Pillow.** Los dos avisos corresponden a
+[CVE-2026-137940](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9).
+Al 22/12/2026, las versiones hasta la 13.0.0 inclusive están afectadas.
+La división y el módulo enteros de `PIL.ImageMath` pueden interrumpir el
+proceso al operar sobre imágenes no confiables. La revisión del código y de
+las dependencias instaladas no identificó llamadas a esas operaciones.
+WeasyPrint y `qrcode[pil]` requieren Pillow. El proyecto ya integró la
+[corrección en el código fuente](https://github.com/python-pillow/Pillow/pull/10641).
+Usarla antes de la publicación exigiría compilar y mantener un paquete
+propio para cada plataforma y verificar su procedencia.
 
-| Dependencia y propuesta | Validación requerida |
-| --- | --- |
-| Zeep 4.3.3 a 5.0.0 ([#170](https://github.com/Santi-RL/FactuFlow/pull/170)) | Aplicar el [checklist fiscal](fiscal-change-checklist.md). Probar WSAA y WSFE simulados, errores SOAP, tiempos de espera y recuperación sin repetir solicitudes inciertas de CAE. |
-| pypdf 6.21.4 a 7.2.0 ([#171](https://github.com/Santi-RL/FactuFlow/pull/171)) | Probar lectura de constancias de ARCA y puntos de venta con documentos válidos, dañados y extensos. Conservar límites, rechazos y datos extraídos. |
-| Axios 1.20.0 a 1.21.0 ([#172](https://github.com/Santi-RL/FactuFlow/pull/172)) | Verificar autenticación, errores de red, descargas y ausencia de reenvíos automáticos de emisión. |
-| `parse5` y `postcss-selector-parser` | Verificar las versiones transitivas en el archivo de bloqueo, la instalación limpia, las pruebas del frontend y la compilación de estilos. |
-| Pillow | Revisar el uso de imágenes y QR, la exposición y las mitigaciones disponibles mientras falte una corrección. Revalidar los avisos antes de cerrar. |
+Mientras falte una corrección, evitar esas operaciones y revisar cualquier
+cambio que procese imágenes externas. Mantener el aviso visible en
+`pip-audit`. Para cerrar, verificar la versión corregida en
+[PyPI](https://pypi.org/project/Pillow/), actualizar el pin, comprobar
+PDF y lectura de QR, repetir las auditorías y confirmar ambos avisos.
 
 **Revisión trimestral, migraciones ordinarias.** Confirmar que cada cambio
 aporta soporte o compatibilidad y validar por separado los siguientes usos.

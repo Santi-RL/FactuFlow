@@ -13,7 +13,7 @@ bcrypt==5.0.0
 PyJWT==2.15.1
 email-validator==2.1.1
 # ARCA webservices
-zeep==4.3.3
+zeep==5.0.0
 lxml==6.1.0
 cryptography==50.0.0
 # Database
@@ -30,7 +30,7 @@ Pillow==13.0.0
 # Excel export
 openpyxl==3.1.2
 # PDF parsing
-pypdf==6.21.4
+pypdf==7.4.2
 
 # Security floors for transitive runtime dependencies, including in-place upgrades.
 anyio>=4.14.2
