@@ -188,8 +188,9 @@ sanitizado y `Retry-After: 2`.
 Las versiones de pytest, su plugin asíncrono y Black se coordinan en
 `requirements-dev.txt`. El ciclo de eventos conserva alcance de sesión mediante
 `pytest.ini`; los datos y las claves foráneas siguen aislados por prueba.
-CI y el comando local auditan dependencias de ejecución y desarrollo con
-`pip-audit -r requirements-dev.txt`.
+Con `pip-audit` instalado, ejecutar `python ../tools/ci/python_audit.py`
+desde `backend/` para auditar las dependencias de ejecución y desarrollo
+con la misma [política de seguridad de CI](../docs/agents/security.md#excepción-temporal-de-pillow).
 
 ### Ejecutar todos los tests
 

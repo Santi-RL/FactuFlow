@@ -7,6 +7,7 @@ from decimal import Decimal
 from io import BytesIO
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
+from zipfile import ZipFile
 
 import pytest
 from pypdf import PdfReader
@@ -16,6 +17,8 @@ from sqlalchemy.orm import joinedload
 from app.arca.models import CAEResponse
 from app.core.config import settings
 from app.core.evidencia_fiscal import hash_evidencia, serializar_evidencia
+from app.core.leyendas_consumidor import JurisdiccionesPDF, LEYENDA_CABA
+from app.models.cliente import Cliente
 from app.models.comprobante import Comprobante
 from app.models.idempotencia_fiscal import IntentoEmisionFiscal as Intento
 from app.models.punto_venta import PuntoVenta
@@ -27,6 +30,7 @@ from app.services.lecturas_historicas_service import (
     proyectar_original,
 )
 from app.services.pdf_service import PDFService
+from app.services.notas_service import NotasService
 from app.services.reportes_service import ReportesService
 from tests import test_evidencia_fiscal as evidencia_tests
 from tests.test_evidencia_fiscal import _request
@@ -49,6 +53,9 @@ async def crear_historia(
     batch=False,
     terminar_operacion=False,
     condicion_receptor="CF",
+    domicilio_punto=None,
+    cliente_id=None,
+    destino=None,
 ):
     """Ejercita el escritor vigente mediante un doble local, nunca ARCA real."""
     monkeypatch.setattr(settings, "arca_env", "produccion")
@@ -57,6 +64,7 @@ async def crear_historia(
     empresa.ingresos_brutos = "IB-0001"
     punto = PuntoVenta(
         numero=5,
+        domicilio=domicilio_punto,
         activo=True,
         es_webservice=True,
         empresa_id=empresa.id,
@@ -70,6 +78,8 @@ async def crear_historia(
     ]
     for request in requests:
         request.condicion_iva = condicion_receptor
+    requests[0].cliente_id = cliente_id
+    requests[0].provincia_destino = destino
     operacion, contexto, metadata = await _crear_operacion_rece_sintetica(
         db,
         empresa=empresa,
@@ -196,6 +206,137 @@ def test_campos_originales_nulos_no_se_enriquecen(evidencia):
     assert lectura.emisor.domicilio is None
     assert lectura.emisor.razon_social == "Emisor original"
     assert lectura.punto_venta_numero == 5
+    assert (
+        "jurisdicciones_pdf_v1"
+        not in json.loads(intento.evidencia_json)["presentacion"]
+    )
+    assert lectura.jurisdicciones_pdf.emision is None
+
+
+def test_lectura_anterior_usa_el_domicilio_congelado(evidencia):
+    comp, intento = comp_de_evidencia(evidencia)
+    doc = json.loads(intento.evidencia_json)
+    doc["presentacion"]["emisor"]["provincia"] = "Córdoba"
+    doc["presentacion"]["receptor"]["domicilio"] = "Calle 1, PBA"
+    intento.evidencia_json = serializar_evidencia(doc)
+    intento.evidencia_hash = hash_evidencia(intento.evidencia_json)
+    comp.receptor_domicilio = "Calle 2, CABA"
+    assert proyectar_original(comp, intento).jurisdicciones_pdf == JurisdiccionesPDF(
+        emision="otra", receptor="PBA", destino=None
+    )
+
+
+async def test_destino_por_documento_en_preview_descarga_y_zip(
+    db_session, test_empresa, monkeypatch, client, auth_headers
+):
+    test_empresa.provincia = "Córdoba"
+    comps, _ = await crear_historia(
+        db_session, test_empresa, monkeypatch, batch=True, destino="CABA"
+    )
+    ids = [comp.id for comp in comps]
+
+    def cantidad_leyendas(pdf):
+        paginas = PdfReader(BytesIO(pdf)).pages
+        assert len(paginas) == 1
+        texto = " ".join(paginas[0].extract_text().split())
+        assert texto.count("Pág. 1/1") == 1
+        return texto.count(LEYENDA_CABA)
+
+    for sufijo in ("/preview", ""):
+        respuesta = await client.get(
+            f"/api/pdf/comprobante/{ids[0]}{sufijo}", headers=auth_headers
+        )
+        assert respuesta.status_code == 200
+        assert cantidad_leyendas(respuesta.content) == 1
+    respuesta = await client.post(
+        "/api/pdf/zip", json={"ids": ids}, headers=auth_headers
+    )
+    assert respuesta.status_code == 200
+    with ZipFile(BytesIO(respuesta.content)) as archivo:
+        assert [cantidad_leyendas(archivo.read(n)) for n in archivo.namelist()] == [
+            1,
+            0,
+        ]
+
+
+@pytest.mark.parametrize("batch", [False, True])
+async def test_jurisdicciones_congeladas_por_comprobante(
+    db_session, test_empresa, monkeypatch, batch
+):
+    test_empresa.provincia = "Córdoba"
+    cliente = Cliente(
+        empresa_id=test_empresa.id,
+        razon_social="Cliente sintético",
+        tipo_documento="DNI",
+        numero_documento="00.123.456",
+        condicion_iva="CF",
+        provincia="Buenos Aires",
+    )
+    db_session.add(cliente)
+    await db_session.flush()
+    comps, punto = await crear_historia(
+        db_session,
+        test_empresa,
+        monkeypatch,
+        batch=batch,
+        domicilio_punto="Local 1 - CABA",
+        cliente_id=cliente.id,
+        destino="Mendoza",
+    )
+    punto.domicilio = "Calle 123, Mendoza"
+    test_empresa.provincia = "Santa Fe"
+    cliente.provincia = "Chaco"
+    await db_session.commit()
+    lecturas = await cargar_lecturas_historicas(db_session, comps)
+    primera = lecturas[comps[0].id]
+    assert primera.jurisdicciones_pdf == JurisdiccionesPDF(
+        emision="CABA",
+        receptor="PBA",
+        destino="otra",
+    )
+    assert "jurisdicciones_pdf" not in primera.model_dump()
+    if batch:
+        assert lecturas[comps[1].id].jurisdicciones_pdf == JurisdiccionesPDF(
+            emision="CABA",
+            receptor=None,
+            destino=None,
+        )
+    intento = await db_session.scalar(
+        select(Intento).where(Intento.comprobante_id == comps[0].id)
+    )
+    datos = json.loads(intento.evidencia_json)
+    assert "provincia_destino" not in datos["solicitud_wsfe"]
+    pdf = PDFService()._generar_pdf_sync(comps[0], test_empresa, primera)
+    texto = " ".join(PdfReader(BytesIO(pdf)).pages[0].extract_text().split())
+    assert LEYENDA_CABA in texto
+    assert "Línea 148" not in texto  # Fecha de emisión anterior a la vigencia.
+
+
+@pytest.mark.parametrize("tipo,alcance", [(8, "total"), (7, "ajuste")])
+async def test_nota_guiada_hereda_destino_de_factura_verificada(
+    db_session, test_empresa, monkeypatch, tipo, alcance
+):
+    comps, punto = await crear_historia(
+        db_session, test_empresa, monkeypatch, destino="CABA"
+    )
+    servicio = NotasService(db_session)
+    original = await servicio.original(
+        test_empresa.id, 6, punto.numero, comps[0].numero
+    )
+    peticion = _request(test_empresa.id, punto.id)
+    nota = type(peticion).model_validate(
+        {
+            **peticion.model_dump(),
+            "tipo_comprobante": tipo,
+            "alcance_nota": alcance,
+            "comprobantes_asociados": [original["asociado"]],
+        }
+    )
+    await servicio.validar(nota)
+    facturacion = FacturacionService(db_session)
+    zonas = await facturacion._validar_datos(facturacion.normalizar_receptor(nota))
+    assert zonas.destino == "CABA"
+    assert "_jurisdicciones_original" not in nota.model_dump()
 
 
 def test_nota_proyecta_asociado_desde_la_evidencia_previa(evidencia):

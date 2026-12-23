@@ -533,6 +533,9 @@ async def _exigir_operacion_individual_continuable(
     """Revalida PF-19A, RECE y la asociación exacta antes de continuar."""
     elegibilidad = ElegibilidadReceService(db)
     try:
+        # Una continuación trae otra instancia del pedido, sin el contexto
+        # privado de la nota. Recuperarlo antes del reclamo, sin consultar WSFE.
+        await NotasService(db).validar(request, solo_local=True)
         await PuntosVentaArcaService(db).asegurar_comprobacion_reciente(
             empresa_id=empresa_id,
             puntos_venta_ids=[request.punto_venta_id],
@@ -554,6 +557,8 @@ async def _exigir_operacion_individual_continuable(
                 empresa_id=empresa_id,
                 contextos_esperados=[contexto],
             )
+    except ValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except ElegibilidadReceError as exc:
         raise _error_elegibilidad_rece(exc) from exc
     return contexto

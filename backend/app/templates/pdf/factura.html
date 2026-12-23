@@ -79,7 +79,7 @@
             </thead>
         </table>
 
-        <section class="detail-body">
+        <section class="detail-body{% if comprobantes_asociados %} con-asociado{% endif %}">
             {% for item in items %}
             <div class="item-row">
                 <div>{{ item.codigo or "-" }}</div>
@@ -94,73 +94,81 @@
             {% endfor %}
         </section>
 
-        {% if comprobantes_asociados %}
-        <section>
-            <h3>Comprobante asociado</h3>
-            {% for asociado in comprobantes_asociados %}
-            <p>{{ asociado.nombre }} {{ asociado.letra }}
-                {{ '%05d' | format(asociado.punto_venta) }}-{{ '%08d' | format(asociado.numero) }}
-                {% if asociado.fecha %} · {{ asociado.fecha | fecha_ar }}{% endif %}</p>
-            {% endfor %}
-        </section>
-        {% endif %}
-
-        <section class="totals">
-            {% if letra == "B" %}
-            <aside class="transparency">
-                <h3>Régimen de Transparencia Fiscal al Consumidor (Ley 27.743)</h3>
-                <p><strong>IVA Contenido:</strong> {{ iva_total | importe_ar }}</p>
-                <p><strong>Otros Impuestos Nacionales Indirectos:</strong>
-                    {% if comprobante.otros_impuestos == 0 %}0,00{% else %}No discriminados en los datos guardados{% endif %}
-                </p>
-            </aside>
-            {% endif %}
-            <table>
-                <tr>
-                    <td>Subtotal:</td>
-                    <td>{{ comprobante.subtotal | importe_ar }}</td>
-                </tr>
-                {% if letra == "A" %}
-                {% for tasa, importe in iva_guardado %}
-                {% if importe != 0 %}
-                <tr>
-                    <td>IVA {{ tasa }}:</td>
-                    <td>{{ importe | importe_ar }}</td>
-                </tr>
-                {% endif %}
+        <div class="cierre">
+            {% if comprobantes_asociados %}
+            <section>
+                <h3>Comprobante asociado</h3>
+                {% for asociado in comprobantes_asociados %}
+                <p>{{ asociado.nombre }} {{ asociado.letra }}
+                    {{ '%05d' | format(asociado.punto_venta) }}-{{ '%08d' | format(asociado.numero) }}
+                    {% if asociado.fecha %} · {{ asociado.fecha | fecha_ar }}{% endif %}</p>
                 {% endfor %}
-                <tr>
-                    <td>IVA total:</td>
-                    <td>{{ iva_total | importe_ar }}</td>
-                </tr>
-                {% endif %}
-                <tr>
-                    <td>Importe Otros Tributos:</td>
-                    <td>{{ comprobante.otros_impuestos | importe_ar }}</td>
-                </tr>
-                <tr class="grand">
-                    <td>Importe Total:</td>
-                    <td>{{ comprobante.total | importe_ar }}</td>
-                </tr>
-            </table>
-        </section>
+            </section>
+            {% endif %}
 
-        <footer class="footer">
-            <div class="qr">
-                <img src="{{ qr_base64 }}" alt="Código QR ARCA">
-            </div>
-            <div class="arca">
-                <strong>ARCA</strong>
-                <span>Agencia de Recaudación<br>y Control Aduanero</span>
-                <p class="auth">Comprobante Autorizado</p>
-                <p class="disclaimer">Esta Agencia no se responsabiliza por los datos ingresados en el detalle de la operación</p>
-            </div>
-            <div class="pagecount">Pág. 1/1</div>
-            <div class="cae">
-                <p><strong>CAE N°:</strong> {{ comprobante.cae or "-" }}</p>
-                <p><strong>Fecha de Vto. de CAE:</strong><br>{{ comprobante.cae_vencimiento | fecha_ar }}</p>
-            </div>
-        </footer>
+            <section class="totals">
+                {% if letra == "B" %}
+                <aside class="transparency">
+                    <h3>Régimen de Transparencia Fiscal al Consumidor (Ley 27.743)</h3>
+                    <p><strong>IVA Contenido:</strong> {{ iva_total | importe_ar }}</p>
+                    <p><strong>Otros Impuestos Nacionales Indirectos:</strong>
+                        {% if comprobante.otros_impuestos == 0 %}0,00{% else %}No discriminados en los datos guardados{% endif %}
+                    </p>
+                </aside>
+                {% endif %}
+                <table>
+                    <tr>
+                        <td>Subtotal:</td>
+                        <td>{{ comprobante.subtotal | importe_ar }}</td>
+                    </tr>
+                    {% if letra == "A" %}
+                    {% for tasa, importe in iva_guardado %}
+                    {% if importe != 0 %}
+                    <tr>
+                        <td>IVA {{ tasa }}:</td>
+                        <td>{{ importe | importe_ar }}</td>
+                    </tr>
+                    {% endif %}
+                    {% endfor %}
+                    <tr>
+                        <td>IVA total:</td>
+                        <td>{{ iva_total | importe_ar }}</td>
+                    </tr>
+                    {% endif %}
+                    <tr>
+                        <td>Importe Otros Tributos:</td>
+                        <td>{{ comprobante.otros_impuestos | importe_ar }}</td>
+                    </tr>
+                    <tr class="grand">
+                        <td>Importe Total:</td>
+                        <td>{{ comprobante.total | importe_ar }}</td>
+                    </tr>
+                </table>
+            </section>
+
+            {% if leyendas_consumidor %}
+            <section class="orientacion-consumidor">
+                {% for leyenda in leyendas_consumidor %}
+                <div>{{ leyenda }}</div>
+                {% endfor %}
+            </section>
+            {% endif %}
+            <footer class="footer">
+                <div class="qr">
+                    <img src="{{ qr_base64 }}" alt="Código QR ARCA">
+                </div>
+                <div class="arca">
+                    <strong>ARCA</strong>
+                    <span>Agencia de Recaudación<br>y Control Aduanero</span>
+                    <p class="auth">Comprobante Autorizado</p>
+                    <p class="disclaimer">Esta Agencia no se responsabiliza por los datos ingresados en el detalle de la operación</p>
+                </div>
+                <div class="cae">
+                    <p><strong>CAE N°:</strong> {{ comprobante.cae or "-" }}</p>
+                    <p><strong>Fecha de Vto. de CAE:</strong><br>{{ comprobante.cae_vencimiento | fecha_ar }}</p>
+                </div>
+            </footer>
+        </div>
     </main>
 </body>
 </html>

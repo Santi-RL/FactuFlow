@@ -1,7 +1,7 @@
 """Recuperación simultánea de A/B/C/D con conexiones PostgreSQL independientes."""
 
 import asyncio
-from datetime import date
+from datetime import date, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -26,12 +26,14 @@ from app.models.lote_comprobante import (
 )
 from app.models.punto_venta import PuntoVenta
 from app.models.usuario import Usuario
+from app.schemas.lote_comprobante import ConfirmacionReanudacionLote
 from app.services.facturacion_service import FacturacionService
 from app.services.lote_comprobantes_service import (
     LoteComprobantesService,
     LoteComprobanteConflictoError,
 )
 from app.services.reconciliacion_lote_service import ReconciliacionLoteService
+from app.services.puntos_venta_arca_service import PuntosVentaArcaService
 from tests.integration.test_integridad_fiscal_postgresql import (
     _reset_schema,
     _run_alembic,
@@ -53,12 +55,21 @@ class ArcaLote:
         self.consultas = []
         self.cruce = asyncio.Event()
         self.barrera = set()
+        self.limite_por_solicitud = 2
 
     async def fe_param_get_ptos_venta(self):
         return [SimpleNamespace(numero=5, bloqueado="N", emision_tipo="CAE")]
 
     async def fe_comp_ultimo_autorizado(self, *_):
         return len(self.enviados)
+
+    async def fe_comp_tot_x_request(self):
+        return self.limite_por_solicitud
+
+    @staticmethod
+    def _vencimiento(solicitud):
+        fecha = date.fromisoformat(solicitud.fecha_cbte)
+        return (fecha + timedelta(days=9)).strftime("%Y%m%d")
 
     async def fe_cae_solicitar_lote(self, solicitudes):
         assert len(self.enviados) < 3, "La recuperación volvió a solicitar CAE"
@@ -69,7 +80,7 @@ class ArcaLote:
         return [
             CAEResponse(
                 cae=f"{s.cbte_desde:014d}",
-                cae_vencimiento="20260818",
+                cae_vencimiento=self._vencimiento(s),
                 numero_comprobante=s.cbte_desde,
                 tipo_cbte=s.tipo_cbte,
                 punto_venta=s.punto_venta,
@@ -83,7 +94,7 @@ class ArcaLote:
             if len(self.consultas) >= 2:
                 self.cruce.set()
             await asyncio.wait_for(self.cruce.wait(), 10)
-        if numero == 3 and not self.habilitado_c:
+        if numero not in self.enviados or (numero == 3 and not self.habilitado_c):
             raise ArcaServiceError("Resultado inconcluso", codigo="602")
         original = self.enviados[numero]
         assert (punto_venta, tipo_cbte) == (original.punto_venta, original.tipo_cbte)
@@ -94,11 +105,11 @@ class ArcaLote:
             resultado="A",
             emision_tipo="CAE",
             cae=f"{numero:014d}",
-            cae_vencimiento="20260818",
+            cae_vencimiento=self._vencimiento(original),
         )
 
 
-async def preparar(db, monkeypatch):
+async def preparar(db, monkeypatch, *, configurar_solicitudes=None):
     _fijar_reloj_facturacion(monkeypatch)
     monkeypatch.setattr(settings, "arca_env", "produccion")
     empresa = Empresa(
@@ -141,6 +152,8 @@ async def preparar(db, monkeypatch):
     requests = [_request(empresa.id, p.id, f"Receptor {k}") for k in "ABCD"]
     for n, request in enumerate(requests):
         request.numero_documento = f"1234567{n}"
+    if configurar_solicitudes:
+        configurar_solicitudes(requests)
     op, _, metadata = await _crear_operacion_rece_sintetica(
         db, empresa=empresa, punto_venta=p, requests=requests, batch=True
     )
@@ -274,5 +287,87 @@ async def test_lote_concurrente_guarda_compartida_y_worker_tardio(monkeypatch):
             assert (
                 op.estado == "finalizado" and op.response_json["en_progreso"] is False
             )
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.integration
+async def test_dos_operadores_no_reenvian_el_mismo_rango(monkeypatch):
+    url = require_disposable_postgres_url(purpose="reanudación concurrente de lotes")
+    await _reset_schema(url)
+    _run_alembic("upgrade", "head", url)
+    engine = create_async_engine(url)
+    factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
+    try:
+        async with factory() as db:
+            wsfe, params, _ = await preparar(db, monkeypatch)
+            originales = {n: wsfe.enviados.pop(n) for n in (2, 3)}
+            wsfe.limite_por_solicitud = 1
+            plan = await ReconciliacionLoteService(db).preparar_reanudacion(*params)
+        ambos = asyncio.Event()
+        consultas_capacidad = 0
+        envios = []
+
+        async def capacidad():
+            nonlocal consultas_capacidad
+            consultas_capacidad += 1
+            if consultas_capacidad == 2:
+                ambos.set()
+            await asyncio.wait_for(ambos.wait(), 15)
+            return 1
+
+        async def verificar_punto(_self, **_):
+            return None
+
+        async def enviar(solicitudes):
+            material = {s.cbte_desde: s for s in solicitudes}
+            assert len(material) == 1
+            for numero, solicitud in material.items():
+                assert solicitud == originales[numero]
+                assert numero not in wsfe.enviados
+            envios.append(list(material))
+            wsfe.enviados.update(material)
+            wsfe.habilitado_c = True
+            raise ArcaConnectionError("Respuesta perdida después de autorizar")
+
+        monkeypatch.setattr(wsfe, "fe_comp_tot_x_request", capacidad, raising=False)
+        monkeypatch.setattr(wsfe, "fe_cae_solicitar_lote", enviar)
+        monkeypatch.setattr(
+            PuntosVentaArcaService, "asegurar_comprobacion_reciente", verificar_punto
+        )
+
+        async def reanudar(confirmacion, clave):
+            async with factory() as db:
+                return await ReconciliacionLoteService(
+                    db
+                ).reanudar_numeracion_reservada(*params, confirmacion, clave)
+
+        async def carrera(plan, clave):
+            nonlocal consultas_capacidad
+            ambos.clear()
+            consultas_capacidad = 0
+            confirmacion = ConfirmacionReanudacionLote(
+                huella=plan.huella,
+                fecha_emision=plan.fecha_emision,
+                punto_venta=plan.punto_venta,
+                acepta_emision=True,
+            )
+            await asyncio.wait_for(
+                asyncio.gather(
+                    reanudar(confirmacion, clave), reanudar(confirmacion, clave)
+                ),
+                30,
+            )
+            return await reanudar(confirmacion, clave)
+
+        assert (await carrera(plan, "tramo-uno")).autorizados == 2
+        assert envios == [[2]]
+        async with factory() as db:
+            plan = await ReconciliacionLoteService(db).preparar_reanudacion(*params)
+        assert (await carrera(plan, "tramo-dos")).autorizados == 3
+        assert envios == [[2], [3]]
+        async with factory() as db:
+            assert await db.scalar(select(func.count(Comprobante.id))) == 3
+            assert set(await db.scalars(select(Guarda.fase))) == {"cerrada_terminal"}
     finally:
         await engine.dispose()

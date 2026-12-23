@@ -1,11 +1,38 @@
 # Guía de testing
 
-Última revisión: 03/11/2026
+Última revisión: 23/12/2026
 
 Estado: VIGENTE.
 
 Esta guía contiene comandos, políticas y entornos reutilizables. Los conteos y
 resultados de un corte pertenecen al PR, al changelog o a su dossier, no aquí.
+
+## Análisis de tipos del backend
+
+Mypy permite revisar, sin ejecutar el código, si las funciones reciben y
+devuelven los tipos declarados. Puede detectar, por ejemplo, que una consulta
+admite un resultado vacío y su consumidor espera un objeto. Ruff y pytest
+complementan este análisis. El control de tipos del frontend solo cubre
+TypeScript y Vue.
+
+El análisis es opcional y manual. Sus resultados no bloquean la CI.
+Para probar un módulo desde `backend/`, activar un entorno virtual separado
+y ejecutar los siguientes comandos con la versión evaluada de mypy.
+
+```bash
+python -m pip install -r requirements-dev.txt mypy==2.5.0
+python -m mypy app/arca/wsaa.py
+```
+
+Sustituir la ruta por el módulo que se quiera revisar. Mypy también
+puede informar problemas en los módulos importados. Distinguirlos de los
+hallazgos del módulo elegido al comparar resultados.
+
+Antes de clasificar un diagnóstico como defecto, revisar cómo se obtiene
+el valor. SQLAlchemy distingue las columnas del modelo de los valores de
+una instancia y Pydantic puede aceptar tanto los nombres como sus alias.
+Si el caso parece alcanzable, comprobarlo con una prueba específica y
+datos sintéticos. Evitar silenciar categorías completas de advertencias.
 
 ## Puertas por alcance
 
@@ -45,8 +72,11 @@ El presupuesto del trabajo backend incluye la instalación y la suite completa;
 su límite se define en el workflow. Conservar los casos, los umbrales y los
 parámetros de seguridad al ajustar ese presupuesto.
 La auditoría de npm abarca dependencias productivas y de desarrollo.
-La auditoría Python usa `pip-audit -r requirements-dev.txt`, que también incluye
-las dependencias productivas. Las herramientas de pruebas y formato conservan
+Con `pip-audit` instalado, ejecutar `python ../tools/ci/python_audit.py` desde
+`backend/` para reproducir la CI. Incluye las dependencias productivas y de
+desarrollo. La auditoría directa con `pip-audit -r requirements-dev.txt --strict`
+no aplica la [excepción temporal de Pillow](security.md#excepción-temporal-de-pillow).
+Las herramientas de pruebas y formato conservan
 versiones explícitas; no resolver alertas debilitando esta auditoría.
 Los runners de CI usan Ubuntu 24.04 explícito. Cambiar su versión requiere
 comprobar instalación, PDF, build, PostgreSQL y smoke; no depender del cambio

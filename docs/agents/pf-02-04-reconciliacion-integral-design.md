@@ -201,6 +201,10 @@ otro índice de numeración.
 | `presentacion` | Razón social, domicilio, localidad, provincia, condición IVA, ingresos brutos e inicio de actividades del emisor; tipo/número, nombre, condición y domicilio del receptor; observaciones e ítems originales con código, descripción, orden, cantidad, unidad, precio, descuento y tasa |
 | `importes_guardado` | Resultados decimales ya calculados por PF-03B que utiliza el guardado del comprobante, incluidos subtotales de ítems; no calcularlos nuevamente al leer la evidencia |
 
+La [extensión opcional de presentación para el PDF](pf-04-pdf-representacion-fiscal-design.md#persistencia-y-compatibilidad)
+forma parte del hash cuando está presente. Mantener el lector compatible en
+la recuperación, el traslado y cualquier reversión que deba leerla.
+
 La sección fiscal conserva ceros efectivamente enviados, listas vacías y
 ausencias distintas; no habilita categorías nuevas. Los datos administrativos
 no son campos acreditados por ARCA. No guardar el DTO HTTP completo, tokens,
@@ -575,6 +579,43 @@ grupo como `autorizado_externo` y deje abierta su guarda. Ofrecer la verificaci�
 propia o indicar qué requiere revisión. Una revocación de acceso impide
 consultar o publicar resultados para el operador revocado.
 
+### Reanudación de un sublote con su numeración reservada
+
+Preparar el plan y solicitar el reenvío son acciones distintas. El endpoint
+`plan-reanudacion` verifica en ARCA la secuencia del sublote y coteja los
+comprobantes ya alcanzados con la evidencia del envío original. El plan
+identifica un único rango con una guarda todavía activa y publica su huella,
+fecha fiscal, punto de venta y cantidades. `FECompTotXRequest` delimita el
+primer tramo pendiente, que queda incluido en la huella del plan. Si ARCA no
+informa una capacidad válida, el plan queda bloqueado. Prepararlo no solicita
+CAE ni modifica los estados del lote.
+
+`reanudar-numeracion-reservada` requiere la aceptación explícita del plan,
+la fecha, el punto de venta y una clave de idempotencia. Si ARCA ya alcanzó
+parte del rango, primero se recuperan y registran sus CAE mediante la
+verificación existente. El reenvío conserva los números y el contenido
+originales del tramo pendiente. Antes se revalidan la fecha, el límite de
+registros de ARCA, la acreditación RECE, los permisos y el control de
+duplicados. La misma guarda sigue activa al iniciar el reenvío.
+
+Cada autorización de reenvío se registra con su tramo en la misma transacción
+que valida la operación bloqueada. En concurrencia, una sola solicitud registra
+ese evento para los mismos números.
+Si cambia la numeración inmediatamente antes de enviar, se vuelve a la
+verificación por número reservado. Una respuesta ambigua, o una caída antes o
+después de enviar, conserva el estado reconciliable. Repetir la confirmación
+consulta el resultado persistido. La misma clave con un plan distinto devuelve
+conflicto. Un tramo siguiente requiere una confirmación nueva y los CAE
+verificados y registrados de todos los tramos anteriores. La consulta del nuevo
+plan compara el correlativo con los comprobantes ya cotejados y consulta por
+número los que aún necesitan verificación. La guarda original sigue activa
+hasta reconciliar toda la reserva.
+
+El sublote se cierra por el flujo de verificación existente a medida que se
+acreditan los CAE. El remanente acreditado como sin enviar requiere su propia
+selección y confirmación. La reanudación conserva la fecha fiscal congelada
+del sublote y no modifica la fecha del remanente.
+
 ### Aceptación del corte de lotes
 
 | Ensayo previsto con datos sintéticos | Evidencia que debe observarse |
@@ -587,7 +628,13 @@ consultar o publicar resultados para el operador revocado.
 
 ### Operación y retorno
 
-La API limita cada recorrido a cinco grupos por llamada. El evento
+La API consulta cinco grupos por defecto y admite hasta 25 por llamada con
+`limite`. Las consultas a ARCA ocurren sin sostener un bloqueo. Al publicar,
+se vuelven a validar los permisos, la identidad y la huella de cada intento
+bajo un solo bloqueo de la operación. Si un comprobante presenta un conflicto
+local de contenido, se revierte la página y se aíslan sus publicaciones
+individuales usando los cotejos ya obtenidos. Un commit ambiguo se comprueba
+releyendo el estado. El evento
 `frontera_envio_lote` conserva la partición de la selección en el mismo cierre
 que inmoviliza el envío. Los comprobantes recuperados utilizan los modelos,
 ítems y vínculos históricos existentes. El esquema de almacenamiento se conserva.

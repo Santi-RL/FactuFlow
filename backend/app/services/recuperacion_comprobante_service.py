@@ -117,8 +117,16 @@ async def consultar_autorizacion_coincidente(db, evidencia) -> tuple[str, date] 
         respuesta = await FacturacionService(db).consultar_intento_individual(
             evidencia.contexto
         )
-        vencimiento = _fecha_fiscal(respuesta.cae_vencimiento)
     except (ArcaError, EvidenciaFiscalError, ValidationError, ValueError):
+        return None
+    return cotejar_autorizacion(evidencia, respuesta)
+
+
+def cotejar_autorizacion(evidencia, respuesta) -> tuple[str, date] | None:
+    """Reconoce un CAE únicamente si coincide con la solicitud original."""
+    try:
+        vencimiento = _fecha_fiscal(respuesta.cae_vencimiento)
+    except ValueError:
         return None
     if (
         respuesta.resultado != "A"

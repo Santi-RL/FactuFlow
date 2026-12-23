@@ -11,6 +11,7 @@ from app.core.evidencia_fiscal import (
     EvidenciaFiscalError,
     leer_evidencia,
 )
+from app.core.leyendas_consumidor import resolver_jurisdicciones
 from app.models.idempotencia_fiscal import IntentoEmisionFiscal as Intento
 from app.schemas.lectura_historica import EmisorLectura, LecturaHistorica
 
@@ -33,12 +34,21 @@ def lectura_actual(comprobante, empresa=None, *, cobertura="ausente"):
     """Conserva la fuente anterior explícitamente, sin atribuir originalidad."""
     empresa = empresa if empresa is not None else comprobante.empresa
     emisor = {name: getattr(empresa, name, None) for name in EmisorLectura.model_fields}
+    punto = comprobante.punto_venta
+    domicilio_punto = (
+        getattr(punto, "domicilio", None)
+        if getattr(punto, "empresa_id", None) == getattr(empresa, "id", None)
+        else None
+    )
     return LecturaHistorica(
         cobertura=cobertura,
         origen="ficha_actual",
-        punto_venta_numero=(
-            comprobante.punto_venta.numero if comprobante.punto_venta else 0
+        jurisdicciones_pdf=resolver_jurisdicciones(
+            emisor["provincia"],
+            getattr(comprobante, "receptor_domicilio", None),
+            domicilio_punto=domicilio_punto,
         ),
+        punto_venta_numero=punto.numero if punto else 0,
         emisor=EmisorLectura(**emisor),
     )
 
@@ -93,6 +103,8 @@ def proyectar_original(comprobante, intento) -> LecturaHistorica:
     return LecturaHistorica(
         cobertura="completa" if all(datos.values()) else "incompleta",
         origen="evidencia_previa",
+        jurisdicciones_pdf=evidencia.presentacion.jurisdicciones_pdf_v1
+        or resolver_jurisdicciones(datos["provincia"], receptor.domicilio),
         punto_venta_numero=evidencia.contexto.punto_venta_numero,
         emisor=EmisorLectura(cuit=evidencia.contexto.cuit, **datos),
         comprobantes_asociados=[

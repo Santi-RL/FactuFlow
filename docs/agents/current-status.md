@@ -1,6 +1,6 @@
 # Estado aceptado del repositorio
 
-Última revisión: 26/11/2026.
+Última revisión: 11/12/2026.
 
 Estado: VIGENTE.
 
@@ -36,7 +36,7 @@ El estado desplegado autoritativo vive en el plano de control `VPS Hostinger` /
 | Receptor y asociación | Condición IVA explícita y compatible; PF-13 conserva documento/nombre y CF identificado, sin inferir por documento ni reemplazar inválidos por CF. A-02 no elige al azar entre fichas coincidentes. [RG 5616](rg-5616-condicion-iva-receptor-parche.md), [PF-13](pf-13-receptores-importacion-design.md), [A-02](pf-03-04-14-asociacion-cliente.md) |
 | Admisibilidad y revisión | P1 cerrado: tasas soportadas explícitas, vista previa decimal del backend y revisión masiva coherente con IVA 27 %. Categorías completas siguen P2. [Contrato](pf-03-04-importes-previsualizacion-design.md) |
 | Notas individuales | NC total/parcial y ND A/B/C en pesos desde factura o «Nuevo comprobante», originales locales/externos verificables y asociado en revisión/detalle/PDF. Consumidores técnicos sin alcance declarado conservados. [Contrato y límites](pf-04-17-notas-guiadas-design.md) |
-| Descargas | PDF por fila y ZIP completo de la selección entre páginas o de todos los resultados filtrados; permisos, historia y errores conservados. [Contrato](pf-18-17-descargas-pdf-design.md) |
+| Descargas | PDF por fila y ZIP completo de la selección entre páginas o de todos los resultados filtrados. Las facturas y notas B/C a consumidor final incluyen [orientación de CABA y PBA](pf-04-pdf-representacion-fiscal-design.md#orientación-al-consumidor-en-caba-y-pba) según corresponda. [Contrato de descargas](pf-18-17-descargas-pdf-design.md) |
 | Duplicados y retries | Aceptación específica y revalidación; autorizados anteriores intactos y retry sólo de fallidos seleccionados por cola durable. Replay, ownership y reservas conservados. [Duplicados](pf-13-duplicados-lotes-design.md), [reintentos](pf-13-17-reintentos-seguros-parche.md) |
 | Respuestas y recuperación legacy | SC-09 conserva correlación e incertidumbre. El P1 legacy exige comparación suficiente; diferencias o cobertura insuficiente conservan CAE atribuible y reserva. No abrir guardas modernas. [SC-09](sc-09-respuestas-wsfe-design.md), [reconciliación](pf-02-04-reconciliacion-integral-design.md) |
 | PDF y tiempo | IVA guardado en A/B y detalle legible, sin recalcular; el PDF en pesos omite el bloque visible de moneda/cotización y conserva los datos y el QR. Instantes UTC explícitos y presentación argentina, sin desplazar fechas fiscales. [PDF](pf-04-pdf-representacion-fiscal-design.md), [moneda](a03-lecturas-fiscales-design.md#monedas-y-compatibilidad-http), [tiempo](pf-12-15-17-tiempo-operativo.md) |
@@ -99,7 +99,8 @@ publicar o desplegar; cada operación conserva su alcance autorizado.
 ## Cómo retomar
 
 1. Revisar estado de Git y sincronía con `origin/main`, preservando cambios ajenos.
-2. Leer `VISION.md`, Ahora 1 del roadmap y el [diseño de coordinación WSAA](pf-09-wsaa-coordinacion-cache-design.md).
+2. Leer `VISION.md`, Ahora 1 del roadmap y la
+   [aceptación del corte de recuperación de lotes](development-portfolio.md#recuperación-de-lotes-de-emisión-masiva).
 3. Usar el [índice de agentes](README.md) para abrir sólo contratos/runbooks
    aplicables; completar el checklist fiscal antes de implementar si corresponde.
 4. No consultar ni modificar producción sin autorización explícita y el

@@ -246,6 +246,16 @@ async def test_consumidor_tecnico_sin_alcance_conserva_contrato(externo):
     wsfe.fe_comp_consultar.assert_not_called()
 
 
+async def test_continuar_nota_externa_no_vuelve_a_consultar_arca(externo):
+    servicio, wsfe = externo
+    original = await servicio.original(1, 6, 4, 12)
+    wsfe.fe_comp_consultar.reset_mock()
+    nota = request(original)
+    await servicio.validar(nota, solo_local=True)
+    assert nota._jurisdicciones_original is None
+    wsfe.fe_comp_consultar.assert_not_called()
+
+
 async def test_preparacion_http_usa_emisor_autenticado(
     client, auth_headers, test_empresa, monkeypatch, externo
 ):

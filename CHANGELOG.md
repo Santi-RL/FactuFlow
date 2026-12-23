@@ -18,6 +18,33 @@ Reglas vigentes desde 2026-05-22:
 
 ## [Unreleased]
 
+- Mypy pasa a ser una herramienta opcional de análisis del backend. La
+  instalación habitual de desarrollo y la CI dejan de instalarlo.
+- Las pruebas del frontend usan jsdom 31.3.0.
+- Las pruebas del backend usan pytest 9.2.0 y pytest-asyncio 1.5.0.
+- Se actualizaron Zeep a 5.0.0, pypdf a 7.4.2, Axios a 1.21.0,
+  `parse5` a 8.1.1 y `postcss-selector-parser` a 7.2.1 por seguridad.
+  La auditoría de Python mantiene visible CVE-2026-137940 en Pillow 13.0.0
+  con una [excepción temporal](docs/agents/security.md#excepción-temporal-de-pillow).
+- Dependabot agrupa parches de herramientas de desarrollo y propone cambios
+  menores y parches una vez al mes. Las correcciones de seguridad mantienen su
+  prioridad inmediata, incluso si requieren una versión mayor.
+- La conciliación registra juntos los CAE comprobados en cada página y reduce
+  las esperas por bloqueo en lotes grandes.
+- La reanudación de lotes conserva la numeración reservada y ajusta cada envío
+  a la capacidad vigente de ARCA. El tramo siguiente se habilita después de
+  verificar los CAE del anterior.
+- Se actualizaron las herramientas de desarrollo del frontend, entre ellas
+  Vite y `semver`, para corregir los avisos de la auditoría. También se fijó
+  una versión de OpenTelemetry compatible con FastAPI.
+- Las facturas y notas de crédito y débito B y C a consumidor final incluyen
+  las leyendas de CABA y de la provincia de Buenos Aires que correspondan.
+  El PDF las muestra debajo de los totales y antes del QR.
+- Cada hoja de una factura o nota en PDF muestra su número y el total de
+  páginas del comprobante. Antes, los documentos extensos indicaban «Pág. 1/1»
+  sólo en la última hoja. El código, la descripción y el importe de cada
+  ítem se mantienen juntos cuando caben en una hoja.
+
 ## [0.3.18] - 27/11/2026
 
 Publicada sobre `f52e1c2a33c0be6f205c8adbcbcae778e4baf35d`.

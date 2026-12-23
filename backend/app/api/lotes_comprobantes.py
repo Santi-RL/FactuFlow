@@ -49,6 +49,7 @@ from app.models.lote_comprobante import LoteComprobante, LoteComprobanteGrupo
 from app.models.usuario import Usuario
 from app.schemas.comprobante import ErrorArcaFiscalResponse
 from app.schemas.lote_comprobante import (
+    ConfirmacionReanudacionLote,
     DuplicadosCoincidenciasPageResponse,
     LoteAccionResponse,
     VerificacionLote,
@@ -64,8 +65,12 @@ from app.schemas.lote_comprobante import (
     LoteProcesamientoResponse,
     LoteReconciliacionExternaRequest,
     LoteValidacionResponse,
+    PlanReanudacionLote,
 )
-from app.services.facturacion_service import FaseSolicitudArca
+from app.services.facturacion_service import (
+    FaseSolicitudArca,
+    ValidationError as ValidacionFacturacionError,
+)
 from app.services.duplicados_lotes_service import (
     DuplicadosLoteError,
     DuplicadosLotesService,
@@ -81,7 +86,11 @@ from app.services.lote_comprobantes_service import (
     OpcionesFechasLote,
     OpcionesPuntoVentaLote,
 )
-from app.services.reconciliacion_lote_service import ReconciliacionLoteService
+from app.services.reconciliacion_lote_service import (
+    MAX_POR_CONSULTA,
+    POR_CONSULTA,
+    ReconciliacionLoteService,
+)
 from app.services.lote_worker import ensure_lote_worker_running
 from app.services.idempotencia_fiscal_service import (
     CreacionOperacionAmbiguaError,
@@ -2063,11 +2072,70 @@ async def reintentar_fallidos_lote(
     return respuesta
 
 
+@router.get("/{lote_id}/plan-reanudacion", response_model=PlanReanudacionLote)
+async def preparar_reanudacion_lote(
+    lote_id: int,
+    operacion_id: int = Query(..., gt=0),
+    db: AsyncSession = Depends(get_db),
+    current_user: Usuario = Depends(get_current_empresa_user),
+    empresa_activa_id: int = Depends(get_current_empresa_id),
+):
+    """Contrasta un sublote con ARCA sin solicitar CAE ni liberar su reserva."""
+    try:
+        return await ReconciliacionLoteService(db).preparar_reanudacion(
+            lote_id, empresa_activa_id, current_user.id, operacion_id
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except LoteComprobanteConflictoError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.post(
+    "/{lote_id}/reanudar-numeracion-reservada", response_model=VerificacionLote
+)
+async def reanudar_numeracion_reservada(
+    lote_id: int,
+    confirmacion: ConfirmacionReanudacionLote,
+    operacion_id: int = Query(..., gt=0),
+    x_idempotency_key: str | None = Header(default=None),
+    db: AsyncSession = Depends(get_db),
+    current_user: Usuario = Depends(get_current_empresa_user),
+    empresa_activa_id: int = Depends(get_current_empresa_id),
+):
+    """Reanuda exclusivamente los números y el contenido del envío reservado."""
+    try:
+        return await ReconciliacionLoteService(db).reanudar_numeracion_reservada(
+            lote_id,
+            empresa_activa_id,
+            current_user.id,
+            operacion_id,
+            confirmacion,
+            x_idempotency_key,
+        )
+    except IdempotenciaFiscalError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except (LoteComprobanteConflictoError, DuplicadosLoteError) as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ElegibilidadReceError as exc:
+        raise _error_elegibilidad_lote(exc) from exc
+    except ValidacionFacturacionError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except DATABASE_TEMPORARILY_UNAVAILABLE_ERRORS as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="No se pudo comprobar el avance. Verificá el lote antes de continuar.",
+        ) from exc
+
+
 @router.post("/{lote_id}/verificar-estado", response_model=VerificacionLote)
 async def verificar_estado_lote(
     lote_id: int,
     operacion_id: int = Query(..., gt=0),
     despues: int = Query(0, ge=0),
+    limite: int = Query(POR_CONSULTA, ge=1, le=MAX_POR_CONSULTA),
     db: AsyncSession = Depends(get_db),
     current_user: Usuario = Depends(get_current_empresa_user),
     empresa_activa_id: int = Depends(get_current_empresa_id),
@@ -2075,7 +2143,12 @@ async def verificar_estado_lote(
     """Consulta una porción de la operación inmovilizada y conserva su avance."""
     try:
         return await ReconciliacionLoteService(db).verificar(
-            lote_id, empresa_activa_id, current_user.id, operacion_id, despues
+            lote_id,
+            empresa_activa_id,
+            current_user.id,
+            operacion_id,
+            despues,
+            limite=limite,
         )
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc

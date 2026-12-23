@@ -1,5 +1,86 @@
 # PF-04 — representación del IVA guardado en PDF
 
+## Orientación al consumidor en CABA y PBA
+
+17/12/2026. Nivel 2. La [Ley 2.696, arts. 2 y 5](https://juristeca.jusbaires.gob.ar/compilacion-normativa-juristeca/ley-2696/)
+y la [Ley 13.987](https://www.argentina.gob.ar/normativa/provincial/ley-13987-123456789-0abc-defg-789-3100bvorpyel/actualizacion)
+exigen legibilidad y destaque en facturas y tickets a consumidor final.
+Se adopta el 31/07/2012 como referencia operativa para el 147, ante los
+distintos cómputos históricos de los 180 días, y el
+[21/11/2026 para el 148](https://www.gba.gob.ar/produccion/noticias/la_provincia_lanza_la_l%C3%ADnea_148_para_orientar_las_y_los_consumidores).
+La ampliación a notas y a receptor o destino fuera de la jurisdicción de
+emisión es una decisión preventiva del producto.
+
+- Usar exclusivamente fecha de emisión, tipo B/C (factura, NC, ND) y condición
+  IVA explícita CF, con o sin identificación. Un renglón por jurisdicción
+  alcanzada, primero CABA y después PBA, debajo de totales y antes del QR.
+- Resolver la provincia del punto por su domicilio y en su defecto por el
+  emisor. Usar el domicilio original del receptor o la provincia de una ficha
+  seleccionada y coincidente, y el destino de entrega o prestación si se informa.
+  No deducir por código postal, calle, CUIT o localidad ni exigir datos nuevos.
+- En emisión individual y por lote, guardar datos de presentación adicionales
+  en la misma evidencia protegida antes del envío. Sin consultas fiscales nuevas,
+  reservas adicionales, mutación de filas históricas ni cambios a WSFE, QR,
+  CAE, importes, asociaciones o confirmaciones. La nota guiada puede recuperar
+  datos territoriales del original local verificado. Mantener el aislamiento
+  por emisor y la atomicidad de la reserva. Un error de captura revierte antes
+  del envío. Después del envío se conserva el tratamiento de incertidumbre,
+  sin nuevos reintentos y con las mismas guardas y recuperación.
+- Lectura única e independiente por comprobante en vista previa, descarga y
+  ZIP. Con evidencia anterior usar sólo emisor y domicilio congelados. Sin
+  evidencia conservar la lectura de respaldo vigente. Ante evidencia inválida
+  mantener el bloqueo existente. El render no escribe ni solicita CAE.
+- Verificar ambas fechas límite, documentos y notas, cruces, omisiones,
+  direcciones ambiguas, cambios de ficha, identificación, aislamiento, QR,
+  PDF real simple y extenso, integridad de evidencia, traslado, recuperación,
+  replay y concurrencia con dobles fiscales. No se agregan estados ni locks.
+
+### Persistencia y compatibilidad
+
+`presentacion.jurisdicciones_pdf_v1` conserva emisión, receptor y destino
+como CABA, PBA, otra provincia o dato ausente. Sólo se agrega en CF cuando
+aporta información adicional a la provincia del emisor y el domicilio del
+receptor. Tiene el mismo hash y las mismas comprobaciones de pertenencia del
+documento que lo contiene. El destino opcional de la API individual participa
+en la idempotencia de esa petición si se incluye. La nota guiada con original
+local hereda receptor y destino si faltan, y resuelve su propio punto de venta.
+La API de notas sin alcance y las notas sobre facturas externas utilizan los
+datos de la nota. No se agregan campos a Excel ni al formulario.
+
+En una continuación individual previa a ARCA o una confirmación de duplicado,
+recuperar el contexto de la nota guiada CF únicamente desde un original local
+verificable antes de reclamar la operación. No repetir la consulta de una
+factura externa ni intervenir en la devolución de resultados definitivos.
+
+Si el PDF histórico sin evidencia ni nombre original ya muestra la ficha
+vinculada del mismo emisor, usar también su provincia y condición IVA explícita
+cuando falten en el comprobante. Esa ficha puede cambiar. Nunca usar la
+etiqueta visual predeterminada de consumidor final para decidir la leyenda.
+
+No se migran columnas ni se reescriben documentos previos. La versión anterior
+del lector estricto rechaza el campo nuevo. Para volver atrás una vez que haya
+emisiones con ese campo, conservar el lector compatible en todos los procesos
+que lean evidencia, incluidos recuperación y traslado. No borrar ni modificar
+evidencia para hacerla compatible con versiones anteriores.
+
+## Numeración de las hojas
+
+El margen inferior de cada hoja A4 muestra una única marca «Pág. actual/total»
+centrada. WeasyPrint resuelve ambos valores al paginar cada PDF de factura,
+NC o ND, incluida cada entrada del ZIP. El número de página es independiente
+del punto de venta y del número fiscal. Los totales, las leyendas aplicables,
+el QR y el CAE siguen en el cuerpo del documento, sin repetirse en el margen.
+Si un ítem cabe en una hoja pero no en el espacio restante, la fila completa
+pasa a la hoja siguiente con su código, descripción e importe.
+
+Es un cambio de presentación de nivel 1 compartido entre vista previa, descarga
+y ZIP. No hay cambios en datos, solicitudes a ARCA, validaciones ni emisiones.
+Verificar con PDF real de una, dos y más hojas, detalle completo, cierre legible
+con y sin leyendas y reinicio del contador en cada archivo. Para revertir basta
+restablecer la plantilla y sus estilos conservando el lector de evidencia.
+
+## IVA y legibilidad
+
 Fecha: 10/10/2026. Riesgo: Nivel 2. Reparación autorizada por Santi durante
 el QA de v0.3.8, ante IVA omitido en A/B y códigos superpuestos al detalle.
 
@@ -28,8 +109,8 @@ consultas ni imponer una reparación de datos históricos.
 
 Códigos, descripciones y números extensos se ajustan al ancho de su celda,
 sin truncar ni convertir a float. Los comprobantes corrientes conservan una
-página A4 y QR/CAE legibles. Un detalle extenso puede ocupar más páginas;
-este corte no rediseña la paginación ni su contador preexistente.
+página A4 y QR/CAE legibles. Un detalle extenso puede ocupar más páginas,
+numeradas de acuerdo con el total de hojas del documento.
 
 Esta regla y su matriz describen el corte implementado. Para el precio
 unitario, el [corte de formato argentino](pf-17-13-formato-argentino-design.md#precio-unitario-en-comprobantes)

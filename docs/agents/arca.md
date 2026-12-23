@@ -22,6 +22,11 @@ fiscales. El lector/comparador no modifica estados ni habilita recuperación
 moderna. Alcance y continuaciones en el
 [contrato](pf-02-04-reconciliacion-integral-design.md#primer-corte-p2-evidencia-previa-compartida).
 
+Las [jurisdicciones de orientación al consumidor](pf-04-pdf-representacion-fiscal-design.md#persistencia-y-compatibilidad)
+son datos opcionales de presentación protegidos en la misma reserva. No alteran
+la solicitud WSFE ni el QR. La lectura de un original local para una nota guiada
+permite conservar el receptor y el destino sin otra consulta.
+
 ## Recuperación legacy P1
 
 La consulta conserva componentes decimales y detalles fiscales para compararlos
@@ -719,6 +724,9 @@ fecha explícita, duplicados, idempotencia y reconciliación.
 - Si `FECompTotXRequest` falla o no devuelve `RegXReq`, FactuFlow no hace prueba
   y error: degrada al flujo unitario existente y muestra un aviso persistente
   en el lote.
+- En una reanudación con reserva vigente, `RegXReq` delimita el tramo que se
+  confirma. Si falta una capacidad válida, la reserva queda bloqueada. Los CAE
+  del tramo confirmado deben verificarse antes de habilitar el siguiente.
 - Las respuestas de un sublote se ordenan y validan por `CbteDesde`, no por la
   posición del detalle devuelto por ARCA. La cantidad y el conjunto de números
   deben coincidir exactamente con lo solicitado; cualquier diferencia vuelve el
