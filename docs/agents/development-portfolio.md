@@ -94,9 +94,9 @@ aporta soporte o compatibilidad y validar por separado los siguientes usos.
 | jsdom 30.0.1 a 31.0.1 ([#128](https://github.com/Santi-RL/FactuFlow/pull/128)) | Comprobar Vitest, eventos y vista previa de PDF, y contrastar con el navegador. |
 | Vue Router 4.6.4 a 5.5.1 ([#129](https://github.com/Santi-RL/FactuFlow/pull/129)) | Probar permisos, redirecciones, acceso directo y navegación al cambiar de emisor. |
 
-El [grupo de pytest y pytest-asyncio](https://github.com/Santi-RL/FactuFlow/pull/124)
-forma parte del mantenimiento mensual. Revalidar la colección, los grupos
-de pruebas y la cobertura sobre la base actualizada. Para cada unidad aplicar
+Las actualizaciones de pytest y pytest-asyncio forman parte del mantenimiento
+mensual. Revalidar la colección, los grupos de pruebas y la cobertura sobre
+la base actualizada. Para cada unidad aplicar
 la [política de Dependabot](security.md#propuestas-de-dependabot) y las
 [auditorías de CI](change-quality-gates.md#alcance-de-la-auditoría-de-dependencias).
 
@@ -540,7 +540,7 @@ actuales conforme a su [contrato](a03-lecturas-fiscales-design.md). El [dossier]
 La cadena vulnerable de construcción frontend se retiró con Tailwind 4.3.3.
 El [contrato de navegadores](../../frontend/README.md#navegadores-compatibles)
 conserva estilos y foco y acepta Firefox 128+. Las herramientas del backend
-resuelven sus alertas con pytest 9.1.1, pytest-asyncio 1.4.0 y Black 26.10.1;
+resuelven sus alertas con pytest 9.2.0, pytest-asyncio 1.5.0 y Black 26.10.1;
 la auditoría Python abarca ejecución y desarrollo. Estos cortes no cierran la
 evolución de calidad PF-16 ni acreditan una instalación productiva.
 
