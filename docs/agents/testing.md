@@ -15,11 +15,18 @@ admite un resultado vacío y su consumidor espera un objeto. Ruff y pytest
 complementan este análisis. El control de tipos del frontend solo cubre
 TypeScript y Vue.
 
-El análisis es manual y no forma parte de la CI. La versión 1.8.0 incluida
-en desarrollo interrumpe la revisión de `app/` con un error interno. Para
-reproducir la evaluación del PR 125, usar un entorno virtual descartable
-con las dependencias de desarrollo, instalar allí `mypy==2.4.1` y ejecutar
-`python -m mypy app/` desde `backend/`.
+El análisis es opcional y manual. Sus resultados no bloquean la CI.
+Para probar un módulo desde `backend/`, activar un entorno virtual separado
+y ejecutar los siguientes comandos con la versión evaluada de mypy.
+
+```bash
+python -m pip install -r requirements-dev.txt mypy==2.5.0
+python -m mypy app/arca/wsaa.py
+```
+
+Sustituir la ruta por el módulo que se quiera revisar. Mypy también
+puede informar problemas en los módulos importados. Distinguirlos de los
+hallazgos del módulo elegido al comparar resultados.
 
 Antes de clasificar un diagnóstico como defecto, revisar cómo se obtiene
 el valor. SQLAlchemy distingue las columnas del modelo de los valores de

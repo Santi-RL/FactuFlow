@@ -143,8 +143,15 @@ Política de actualización, límites y aceptación en el
 Estas líneas están aceptadas, pero no deben desplazar problemas fiscales u
 operativos confirmados:
 
+- **Adopción gradual de mypy.** Empezar con un módulo pequeño del backend
+  que procese datos externos y revisar los casos en que pueda faltar un valor.
+  Confirmar los problemas con pruebas específicas. Ampliar el análisis por
+  módulo según los defectos detectados y el esfuerzo de revisión. Evaluar
+  un informe optativo en CI solo si los resultados son reproducibles y útiles.
+  Ver la [guía de análisis manual](docs/agents/testing.md#análisis-de-tipos-del-backend).
+
 - **Migraciones mayores ordinarias.** En la revisión trimestral evaluar
-  mypy 2, qrcode 8, Pinia 4 y Vue Router 5 por separado. Priorizar
+  qrcode 8, Pinia 4 y Vue Router 5 por separado. Priorizar
   compatibilidad y soporte, y adelantar cualquier corrección de seguridad.
   Consultar el [inventario y las pruebas por dependencia](docs/agents/development-portfolio.md#mantenimiento-de-dependencias).
 
