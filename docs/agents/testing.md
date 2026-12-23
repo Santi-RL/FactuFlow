@@ -72,8 +72,11 @@ El presupuesto del trabajo backend incluye la instalación y la suite completa;
 su límite se define en el workflow. Conservar los casos, los umbrales y los
 parámetros de seguridad al ajustar ese presupuesto.
 La auditoría de npm abarca dependencias productivas y de desarrollo.
-La auditoría Python usa `pip-audit -r requirements-dev.txt`, que también incluye
-las dependencias productivas. Las herramientas de pruebas y formato conservan
+Con `pip-audit` instalado, ejecutar `python ../tools/ci/python_audit.py` desde
+`backend/` para reproducir la CI. Incluye las dependencias productivas y de
+desarrollo. La auditoría directa con `pip-audit -r requirements-dev.txt --strict`
+no aplica la [excepción temporal de Pillow](security.md#excepción-temporal-de-pillow).
+Las herramientas de pruebas y formato conservan
 versiones explícitas; no resolver alertas debilitando esta auditoría.
 Los runners de CI usan Ubuntu 24.04 explícito. Cambiar su versión requiere
 comprobar instalación, PDF, build, PostgreSQL y smoke; no depender del cambio

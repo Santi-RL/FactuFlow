@@ -77,9 +77,8 @@ WeasyPrint y `qrcode[pil]` requieren Pillow. El proyecto ya integró la
 Usarla antes de la publicación exigiría compilar y mantener un paquete
 propio para cada plataforma y verificar su procedencia.
 
-Mientras falte una corrección, evitar esas operaciones y revisar cualquier
-cambio que procese imágenes externas. Mantener el aviso visible en
-`pip-audit`. Para cerrar, verificar la versión corregida en
+Aplicar la [excepción temporal](security.md#excepción-temporal-de-pillow)
+solo mientras se cumplan sus condiciones. Para cerrar, verificar la versión corregida en
 [PyPI](https://pypi.org/project/Pillow/), actualizar el pin, comprobar
 PDF y lectura de QR, repetir las auditorías y confirmar ambos avisos.
 

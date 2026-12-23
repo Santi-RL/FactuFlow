@@ -85,11 +85,12 @@ Referencia: [opciones oficiales de Dependabot](https://docs.github.com/en/code-s
   Las futuras actualizaciones deben validar ese contrato; la auditoría no
   sustituye comprobaciones visuales ni de accesibilidad.
 - La CI bloquea vulnerabilidades conocidas en dependencias de Python y del
-  frontend mediante `pip-audit -r requirements-dev.txt` y
+  frontend mediante `python ../tools/ci/python_audit.py` desde `backend/` y
   `npm audit --audit-level=low`, incluidas las herramientas de desarrollo.
   El manifiesto Python incluye `requirements.txt`, por lo que cubre ambos
   conjuntos. Dependabot también revisa ambos; confirmar el estado de sus alertas
   después de integrar una corrección, sin descartarlas manualmente.
+  La única salvedad es la [excepción temporal de Pillow](#excepción-temporal-de-pillow).
 - Los lockfiles son parte del comportamiento reproducible: cualquier cambio en
   ellos activa la matriz completa, aunque no cambie código de aplicación.
 - Las alertas de herramientas exclusivas de desarrollo deben revisarse y quedar
@@ -101,6 +102,25 @@ Referencia: [opciones oficiales de Dependabot](https://docs.github.com/en/code-s
 - Los hashes bcrypt existentes conservan prefijo, costo 12 y codificación UTF-8.
   La integración directa con bcrypt mantiene los límites históricos (4096
   caracteres de entrada y 72 bytes efectivos) y el rechazo de caracteres nulos.
+
+### Excepción temporal de Pillow
+
+Desde el 23/12/2026 se acepta únicamente [CVE-2026-137940](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9)
+en Pillow 13.0.0. FactuFlow no usa la división ni el módulo de enteros de
+`PIL.ImageMath`. Si se incorporan esas operaciones sobre imágenes externas,
+reevaluar el riesgo antes de integrar. Esta excepción por sí sola no impide
+desarrollar, integrar o desplegar con los demás controles aprobados.
+
+La auditoría estricta sigue mostrando el aviso. Si es el único hallazgo y
+carece de versión corregida, se comprueba también la última versión en PyPI.
+La excepción deja de aplicarse ante una nueva publicación, una corrección
+informada por el auditor o el 22/01/2027 a las 00:00 UTC, lo primero que
+ocurra. Una consulta fallida, un informe incompleto u otro hallazgo bloquean
+la CI. No se modifica Dependabot ni se ocultan alertas en GitHub.
+
+Al publicarse la corrección, actualizar de inmediato `backend/requirements.txt`,
+retirar la excepción y sus pruebas específicas, conservar la auditoría
+estricta y completar la [validación de PDF y QR](development-portfolio.md#mantenimiento-de-dependencias).
 
 ## Migración local a VPS
 

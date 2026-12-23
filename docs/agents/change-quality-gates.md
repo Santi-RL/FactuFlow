@@ -316,7 +316,8 @@ describen en [`testing.md`](testing.md#evidencia-de-una-ejecución-completa).
 ## Alcance de la auditoría de dependencias
 
 En cada cambio de runtime, `Security Audit` bloquea vulnerabilidades conocidas
-de Python mediante `pip-audit -r requirements-dev.txt` (runtime y herramientas)
+de Python mediante `python ../tools/ci/python_audit.py` desde `backend/`
+(ejecución y herramientas, con la [excepción temporal de Pillow](security.md#excepción-temporal-de-pillow))
 y de todo el árbol del
 frontend mediante `npm audit --audit-level=low`, incluidas herramientas de
 compilación y tests. Las migraciones mayores se delimitan como una unidad

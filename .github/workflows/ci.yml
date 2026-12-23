@@ -509,7 +509,8 @@ jobs:
           python -m pip install --upgrade pip setuptools wheel
           pip install pip-audit
           pip install -r requirements.txt
-          pip-audit -r requirements-dev.txt
+          python -m unittest discover -s ../tools/ci -p 'test_python_audit.py'
+          python ../tools/ci/python_audit.py
 
       - name: Setup Node.js
         if: needs.scope.outputs.runtime == 'true'

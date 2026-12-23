@@ -45,9 +45,10 @@ P1 que afectan sus consumidores.
 
 ### Seguridad de dependencias
 
-**Prioridad inmediata para integrar cambios de código.** Resolver
-CVE-2026-137940 en Pillow en cuanto haya una versión corregida. Mantener
-activas las auditorías y recuperar la CI verde antes de integrar.
+**Actualizar Pillow en cuanto haya una versión oficial corregida.** Retirar
+en el mismo cambio la [excepción temporal de CVE-2026-137940](docs/agents/security.md#excepción-temporal-de-pillow).
+Revisar antes del 22/01/2027 a las 00:00 UTC si aún no hay corrección.
+No renovar automáticamente la excepción.
 Ver el [alcance y los criterios de aceptación](docs/agents/development-portfolio.md#mantenimiento-de-dependencias).
 
 ### Puerta de release y despliegue
