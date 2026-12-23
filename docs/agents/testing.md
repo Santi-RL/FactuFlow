@@ -1,11 +1,31 @@
 # Guía de testing
 
-Última revisión: 03/11/2026
+Última revisión: 23/12/2026
 
 Estado: VIGENTE.
 
 Esta guía contiene comandos, políticas y entornos reutilizables. Los conteos y
 resultados de un corte pertenecen al PR, al changelog o a su dossier, no aquí.
+
+## Análisis de tipos del backend
+
+Mypy permite revisar, sin ejecutar el código, si las funciones reciben y
+devuelven los tipos declarados. Puede detectar, por ejemplo, que una consulta
+admite un resultado vacío y su consumidor espera un objeto. Ruff y pytest
+complementan este análisis. El control de tipos del frontend solo cubre
+TypeScript y Vue.
+
+El análisis es manual y no forma parte de la CI. La versión 1.8.0 incluida
+en desarrollo interrumpe la revisión de `app/` con un error interno. Para
+reproducir la evaluación del PR 125, usar un entorno virtual descartable
+con las dependencias de desarrollo, instalar allí `mypy==2.4.1` y ejecutar
+`python -m mypy app/` desde `backend/`.
+
+Antes de clasificar un diagnóstico como defecto, revisar cómo se obtiene
+el valor. SQLAlchemy distingue las columnas del modelo de los valores de
+una instancia y Pydantic puede aceptar tanto los nombres como sus alias.
+Si el caso parece alcanzable, comprobarlo con una prueba específica y
+datos sintéticos. Evitar silenciar categorías completas de advertencias.
 
 ## Puertas por alcance
 
