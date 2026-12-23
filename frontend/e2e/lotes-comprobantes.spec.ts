@@ -91,8 +91,9 @@ test.describe("Emisión masiva", () => {
     page,
   }) => {
     let processRequests = 0;
+    const processUrl = /\/api\/lotes-comprobantes\/\d+\/procesar/;
     page.on("request", (request) => {
-      if (/\/api\/lotes-comprobantes\/\d+\/procesar/.test(request.url())) {
+      if (processUrl.test(request.url())) {
         processRequests += 1;
       }
     });
@@ -159,11 +160,15 @@ test.describe("Emisión masiva", () => {
       name: "Emitir como operaciones nuevas",
     });
     await expect(accept).toBeEnabled();
-    await accept.dblclick();
+    const [response] = await Promise.all([
+      page.waitForResponse(processUrl),
+      accept.dblclick(),
+    ]);
+    expect(response.ok()).toBe(true);
     await expect(dialog).toHaveCount(0);
-    expect(processRequests).toBe(3);
     await expect(
       page.getByRole("main").getByText("Completado", { exact: true }).first(),
     ).toBeVisible();
+    expect(processRequests).toBe(3);
   });
 });
