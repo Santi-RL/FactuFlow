@@ -4,6 +4,8 @@
 # Testing
 pytest==9.2.0
 pytest-asyncio==1.5.0
+# pytest 9.2 warns on the legacy CallSpec2 import in older AnyIO plugins.
+anyio>=4.15.0
 pytest-cov>=4.1.0
 httpx==0.25.2
 Pygments>=2.20.0
