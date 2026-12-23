@@ -91,7 +91,6 @@ aporta soporte o compatibilidad y validar por separado los siguientes usos.
 | mypy 1.8.0 a 2.4.1 ([#125](https://github.com/Santi-RL/FactuFlow/pull/125)) | Confirmar su uso y comparar diagnósticos con la configuración y los tipos del backend. |
 | qrcode 7.4.2 a 8.2 ([#126](https://github.com/Santi-RL/FactuFlow/pull/126)) | Decodificar QR de facturas y notas de una y varias hojas, en descarga y ZIP. Cotejar los datos fiscales. |
 | Pinia 2.3.1 a 4.1.0 ([#127](https://github.com/Santi-RL/FactuFlow/pull/127)) | Verificar sesión, cambio de emisor y aislamiento del estado de lotes. |
-| jsdom 30.0.1 a 31.0.1 ([#128](https://github.com/Santi-RL/FactuFlow/pull/128)) | Comprobar Vitest, eventos y vista previa de PDF, y contrastar con el navegador. |
 | Vue Router 4.6.4 a 5.5.1 ([#129](https://github.com/Santi-RL/FactuFlow/pull/129)) | Probar permisos, redirecciones, acceso directo y navegación al cambiar de emisor. |
 
 Las actualizaciones de pytest y pytest-asyncio forman parte del mantenimiento

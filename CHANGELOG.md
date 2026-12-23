@@ -18,6 +18,7 @@ Reglas vigentes desde 2026-05-22:
 
 ## [Unreleased]
 
+- Las pruebas del frontend usan jsdom 31.3.0.
 - Las pruebas del backend usan pytest 9.2.0 y pytest-asyncio 1.5.0.
 - Se actualizaron Zeep a 5.0.0, pypdf a 7.4.2, Axios a 1.21.0,
   `parse5` a 8.1.1 y `postcss-selector-parser` a 7.2.1 por seguridad.

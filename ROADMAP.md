@@ -144,7 +144,7 @@ Estas líneas están aceptadas, pero no deben desplazar problemas fiscales u
 operativos confirmados:
 
 - **Migraciones mayores ordinarias.** En la revisión trimestral evaluar
-  mypy 2, qrcode 8, Pinia 4, jsdom 31 y Vue Router 5 por separado. Priorizar
+  mypy 2, qrcode 8, Pinia 4 y Vue Router 5 por separado. Priorizar
   compatibilidad y soporte, y adelantar cualquier corrección de seguridad.
   Consultar el [inventario y las pruebas por dependencia](docs/agents/development-portfolio.md#mantenimiento-de-dependencias).
 
