@@ -5,16 +5,20 @@ from dataclasses import dataclass
 from datetime import date
 
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 
 from app.arca.exceptions import ArcaError
 from app.arca.models import ComprobanteRequest
+from app.core.config import settings
 from app.core.database import DATABASE_TEMPORARILY_UNAVAILABLE_ERRORS
+from app.services import verificacion_lotes_worker
 from app.core.evidencia_fiscal import EvidenciaFiscalError, solicitud_historica
+from app.core.fiscal_storage import sum_decimals
 from app.models.elegibilidad_rece import (
     OperacionIdempotenteElegibilidadRece,
     PuntoVentaGuardaEmisionRece as Guarda,
+    PuntoVentaElegibilidadReceRevision as Revision,
 )
 from app.models.idempotencia_fiscal import IntentoEmisionFiscal as Intento
 from app.models.idempotencia_fiscal import OperacionIdempotente as Operacion
@@ -24,6 +28,7 @@ from app.models.lote_comprobante import (
     LoteComprobanteFila as Fila,
     LoteComprobanteGrupo as Grupo,
 )
+from app.models.punto_venta import PuntoVenta
 from app.models.usuario import Usuario
 from app.models.usuario_emisor_acceso import UsuarioEmisorAcceso
 from app.models.comprobante import Comprobante
@@ -35,6 +40,7 @@ from app.services.duplicados_lotes_service import (
 )
 from app.schemas.comprobante import EmitirComprobanteResponse
 from app.schemas.lote_comprobante import (
+    ComprobanteReservado,
     ConfirmacionReanudacionLote,
     LoteAccionResponse,
     LoteComprobanteResponse,
@@ -44,12 +50,16 @@ from app.schemas.lote_comprobante import (
 )
 from app.services.autorizacion_emisor_service import puede_operar_empresa
 from app.services.elegibilidad_rece_service import (
+    CLASIFICADOR_WSFE_VERSION,
     ContextoElegibilidadRece,
     ElegibilidadReceError,
     ElegibilidadReceService,
 )
 from app.services.idempotencia_fiscal_service import IdempotenciaFiscalService
-from app.services.facturacion_service import FacturacionService
+from app.services.facturacion_service import (
+    FacturacionService,
+    ValidationError as ValidacionFiscalError,
+)
 from app.services.puntos_venta_arca_service import PuntosVentaArcaService
 from app.services.lote_comprobantes_service import (
     LoteComprobanteConflictoError,
@@ -67,11 +77,12 @@ from app.services.recuperacion_comprobante_service import (
 
 INCIERTO = "requiere_reconciliacion"
 SIN_ENVIAR = (
-    "Sin enviar. Podés seleccionarlo en un nuevo reintento con confirmación fiscal."
+    "Sin enviar. Revisá el alcance del reintento antes de confirmar la fecha fiscal."
 )
 POR_CONSULTA = 5
 MAX_POR_CONSULTA = 25
 REANUDACION_CONFIRMADA = "reanudacion_numeracion_reservada_confirmada"
+REANUDACION_NO_ENVIADA = "reanudacion_detenida_antes_del_envio"
 
 
 def _rechazado(i):
@@ -552,10 +563,23 @@ class ReconciliacionLoteService:
         ):
             return None
         grafo = await self._grafo(lote.id, lote.empresa_id, op_id)
-        return grafo.resumen() if grafo else None
+        if not grafo:
+            return None
+        resumen = grafo.resumen()
+        resumen.en_curso = (
+            settings.batch_worker_enabled
+            and await verificacion_lotes_worker.en_curso(self.db, lote.id, op_id)
+        )
+        return resumen
 
     async def preparar_reanudacion(
-        self, lote_id: int, empresa_id: int, usuario_id: int, op_id: int
+        self,
+        lote_id: int,
+        empresa_id: int,
+        usuario_id: int,
+        op_id: int,
+        *,
+        para_envio: bool = False,
     ) -> PlanReanudacionLote:
         """Verifica el sublote reservado sin emitir ni modificar su estado."""
         await self._acceso(usuario_id, empresa_id)
@@ -619,6 +643,15 @@ class ReconciliacionLoteService:
             raise LoteComprobanteConflictoError(
                 "ARCA no permitió verificar el rango reservado."
             ) from exc
+        # No ofrecer una confirmación ya bloqueada. En el POST estos controles
+        # se ejecutan otra vez, junto al registro durable y bajo bloqueo local.
+        revisar = (
+            not para_envio
+            and desde_tramo is not None
+            and coincidentes == len(verificados)
+        )
+        if revisar:
+            sistema_arca = await self._consultar_punto_reservado(cliente, contexto)
         await self._acceso(usuario_id, empresa_id)
         _, huella_actual, _ = self._sublote_reservado(
             await self._grafo(lote_id, empresa_id, op_id)
@@ -636,7 +669,30 @@ class ReconciliacionLoteService:
             if desde_tramo is not None
             else ""
         )
+        tramo = [
+            ComprobanteReservado(
+                numero=e.contexto.numero_planificado,
+                receptor=e.presentacion.receptor.razon_social,
+                concepto=e.solicitud_wsfe.concepto,
+                descripciones=[item.descripcion for item in e.presentacion.items],
+                moneda=e.solicitud_wsfe.moneda_id,
+                total=e.solicitud_wsfe.imp_total,
+            )
+            for e in evidencias
+            if desde_tramo is not None
+            and desde_tramo <= e.contexto.numero_planificado <= hasta_tramo
+        ]
+        if revisar:
+            await self._exigir_continuidad(contexto, sistema_arca, bloquear=False)
+            for comprobante in tramo:
+                fiscal._validar_fecha_emision_arca(fecha, comprobante.concepto)
         return PlanReanudacionLote(
+            requiere_verificacion=coincidentes > len(verificados),
+            comprobantes=tramo,
+            totales_por_moneda={
+                moneda: sum_decimals(c.total for c in tramo if c.moneda == moneda)
+                for moneda in sorted({c.moneda for c in tramo})
+            },
             lote_id=lote_id,
             operacion_id=op_id,
             punto_venta=pv,
@@ -650,7 +706,7 @@ class ReconciliacionLoteService:
             primer_numero_a_enviar=desde_tramo,
             ultimo_numero_a_enviar=hasta_tramo,
             sin_enviar=sin_enviar,
-            huella=self._huella_reanudacion(huella_local, ultimo, hasta_tramo),
+            huella=self._huella_reanudacion(huella_local, ultimo, hasta_tramo, eventos),
             mensaje_confirmacion=(
                 f"Está seguro que quiere emitir comprobantes con fecha {fecha:%d/%m/%Y}? "
                 "Recuerde que luego no podrá emitir comprobantes con fecha anterior "
@@ -660,11 +716,14 @@ class ReconciliacionLoteService:
 
     @staticmethod
     def _huella_reanudacion(
-        huella_local: str, ultimo_arca: int, ultimo_tramo: int | None
+        huella_local: str, ultimo_arca: int, ultimo_tramo: int | None, eventos
     ) -> str:
         return IdempotenciaFiscalService.calcular_payload_hash(
             {
                 "estado_local": huella_local,
+                "interrupciones": [
+                    e["identidad_confirmacion"] for e in eventos if e["sin_transmision"]
+                ],
                 "ultimo_arca": ultimo_arca,
                 "ultimo_tramo": ultimo_tramo,
             }
@@ -739,6 +798,94 @@ class ReconciliacionLoteService:
         )
         return evidencias, huella, len(grafo.sin_enviar)
 
+    @staticmethod
+    async def _consultar_punto_reservado(cliente, contexto):
+        try:
+            return PuntosVentaArcaService.sistema_habilitado_para_reserva(
+                await cliente.fe_param_get_ptos_venta(), contexto.punto_venta_numero
+            )
+        except (ArcaError, ElegibilidadReceError, AttributeError) as exc:
+            raise LoteComprobanteConflictoError(
+                "No se pudo comprobar que el punto de venta siga habilitado en ARCA. "
+                "No se envió el tramo y se conserva la reserva."
+            ) from exc
+
+    async def _exigir_continuidad(self, contexto, sistema_arca, *, bloquear):
+        actual = await ElegibilidadReceService(self.db).exigir_contexto_preautorizacion(
+            empresa_id=contexto.empresa_id,
+            punto_venta_id=contexto.punto_venta_id,
+            ambiente=contexto.ambiente,
+            tipo_comprobante=contexto.tipo_comprobante,
+            bloquear=bloquear,
+        )
+        if not await self._revisiones_compatibles(contexto, actual, sistema_arca):
+            raise LoteComprobanteConflictoError(
+                "La habilitación del punto de venta cambió o no se pudo acreditar "
+                "su continuidad. Se conserva la reserva. Verificá los comprobantes "
+                "y consultá al responsable de la instalación."
+            )
+        return actual
+
+    async def _revisiones_compatibles(
+        self, original, actual, sistema_arca: str
+    ) -> bool:
+        """Con la cabeza bloqueada, acreditar cada observación desde la reserva."""
+        if (
+            actual.punto_venta_numero != original.punto_venta_numero
+            or actual.punto_venta_revision_fiscal
+            != original.punto_venta_revision_fiscal
+        ):
+            return False
+        inicio = original.punto_venta_elegibilidad_revision_id
+        revision = await self.db.get(Revision, inicio, populate_existing=True)
+        if revision is None:
+            return False
+        if revision.fuente == "constancia_arca_atestada":
+            # La constancia histórica solo es admisible por identidad exacta.
+            return inicio == actual.elegibilidad_revision_id
+
+        sistema = await self.db.scalar(
+            select(PuntoVenta.sistema).where(
+                PuntoVenta.id == original.punto_venta_id,
+                PuntoVenta.empresa_id == original.empresa_id,
+            )
+        )
+        if sistema != sistema_arca:
+            return False
+        # UNIQUE (punto, ambiente, revisión) y cabeza bajo lock. Un salto,
+        # cambio temporal o evidencia de otra fuente impiden la equivalencia.
+        historial = await self.db.scalars(
+            select(Revision)
+            .where(
+                Revision.empresa_id == original.empresa_id,
+                Revision.punto_venta_id == original.punto_venta_id,
+                Revision.ambiente == original.ambiente,
+                Revision.revision >= revision.revision,
+            )
+            .order_by(Revision.revision)
+            .execution_options(populate_existing=True)
+        )
+        ultima = None
+        for numero, observacion in enumerate(historial, start=revision.revision):
+            if (
+                (ultima is None and observacion.id != inicio)
+                or observacion.revision != numero
+                or observacion.estado != "verificado_rece"
+                or observacion.fuente != "sincronizacion_wsfe"
+                or observacion.evidencia_tipo != "wsfe_param_get_ptos_venta_v1"
+                or observacion.clasificador_version != CLASIFICADOR_WSFE_VERSION
+                or observacion.empresa_cuit_snapshot != original.cuit
+                or observacion.punto_venta_numero_snapshot
+                != original.punto_venta_numero
+                or observacion.punto_revision_fiscal
+                != original.punto_venta_revision_fiscal
+                or observacion.verificado_en is None
+                or not observacion.actor_usuario_id_snapshot
+            ):
+                return False
+            ultima = observacion.id
+        return ultima == actual.elegibilidad_revision_id
+
     async def reanudar_numeracion_reservada(
         self,
         lote_id: int,
@@ -760,7 +907,7 @@ class ReconciliacionLoteService:
             return await self._releer(lote_id, empresa_id, usuario_id, op_id)
         try:
             plan = await self.preparar_reanudacion(
-                lote_id, empresa_id, usuario_id, op_id
+                lote_id, empresa_id, usuario_id, op_id, para_envio=True
             )
         except LoteComprobanteConflictoError:
             eventos = await self._reanudaciones(lote_id, empresa_id, op_id)
@@ -782,7 +929,10 @@ class ReconciliacionLoteService:
         grafo = await self._grafo(lote_id, empresa_id, op_id)
         evidencias, huella_local, _ = self._sublote_reservado(grafo)
         if plan.huella != self._huella_reanudacion(
-            huella_local, plan.ultimo_autorizado_arca, plan.ultimo_numero_a_enviar
+            huella_local,
+            plan.ultimo_autorizado_arca,
+            plan.ultimo_numero_a_enviar,
+            eventos,
         ):
             raise LoteComprobanteConflictoError(
                 "El sublote cambió. Volvé a preparar la reanudación."
@@ -844,6 +994,10 @@ class ReconciliacionLoteService:
             raise LoteComprobanteConflictoError(
                 "No se pudo comprobar la capacidad de envío con ARCA."
             ) from exc
+        sistema_arca = await self._consultar_punto_reservado(cliente, contexto)
+        # SQLite ignora FOR UPDATE. Serializar antes de releer la operación.
+        if self.db.get_bind().dialect.name == "sqlite":
+            await self.db.execute(text("BEGIN IMMEDIATE"))
         grafo = await self._grafo(lote_id, empresa_id, op_id, bloquear=True)
         await self._acceso(usuario_id, empresa_id, publicar=True)
         eventos = await self._reanudaciones(lote_id, empresa_id, op_id)
@@ -851,43 +1005,35 @@ class ReconciliacionLoteService:
             await self.db.rollback()
             return await self._releer(lote_id, empresa_id, usuario_id, op_id)
         _, huella_actual, _ = self._sublote_reservado(grafo)
-        if huella_actual != huella_local:
+        if huella_actual != huella_local or plan.huella != self._huella_reanudacion(
+            huella_actual,
+            plan.ultimo_autorizado_arca,
+            plan.ultimo_numero_a_enviar,
+            eventos,
+        ):
             raise LoteComprobanteConflictoError(
                 "El sublote cambió. Volvé a preparar la reanudación."
             )
         self._verificar_tramos_confirmados(grafo, evidencias, eventos)
-        actual = await ElegibilidadReceService(self.db).exigir_contexto_preautorizacion(
-            empresa_id=empresa_id,
-            punto_venta_id=contexto.punto_venta_id,
-            ambiente=contexto.ambiente,
-            tipo_comprobante=contexto.tipo_comprobante,
-            bloquear=True,
-        )
-        if (
-            actual.punto_venta_numero != contexto.punto_venta_numero
-            or actual.elegibilidad_revision_id
-            != contexto.punto_venta_elegibilidad_revision_id
-            or actual.punto_venta_revision_fiscal
-            != contexto.punto_venta_revision_fiscal
-        ):
-            raise LoteComprobanteConflictoError(
-                "La elegibilidad del punto de venta difiere de la reserva original."
-            )
+        actual = await self._exigir_continuidad(contexto, sistema_arca, bloquear=True)
         await DuplicadosLotesService(self.db).revalidar_operacion_lote(
             operacion_id=op_id, lote_id=lote_id, empresa_id=empresa_id
         )
+        datos = {
+            "version": 2,
+            "operacion_id": op_id,
+            "empresa_id": empresa_id,
+            "revision_original": contexto.punto_venta_elegibilidad_revision_id,
+            "revision_comprobada": actual.elegibilidad_revision_id,
+            "identidad_confirmacion": identidad,
+            "huella_clave": huella_clave,
+            "plan": plan.model_dump(
+                mode="json", exclude={"comprobantes", "totales_por_moneda"}
+            ),
+            "numeros": [s.cbte_desde for s in solicitudes],
+        }
         self.lotes._registrar_evento_lote(
-            lote_id,
-            REANUDACION_CONFIRMADA,
-            usuario_id,
-            metadata_json={
-                "operacion_id": op_id,
-                "empresa_id": empresa_id,
-                "identidad_confirmacion": identidad,
-                "huella_clave": huella_clave,
-                "plan": plan.model_dump(mode="json"),
-                "numeros": [s.cbte_desde for s in solicitudes],
-            },
+            lote_id, REANUDACION_CONFIRMADA, usuario_id, metadata_json=datos
         )
         # Un commit ambiguo impide el envío. El replay consulta el estado existente.
         await self.db.commit()
@@ -900,32 +1046,77 @@ class ReconciliacionLoteService:
                 or isinstance(ultimo, bool)
                 or ultimo != plan.ultimo_autorizado_arca
             ):
-                return await self.verificar(lote_id, empresa_id, usuario_id, op_id)
+                raise LoteComprobanteConflictoError(
+                    "El último número autorizado no coincide con el plan."
+                )
             for solicitud in solicitudes:
                 fiscal._validar_fecha_emision_arca(
                     plan.fecha_emision, solicitud.concepto
                 )
+        except (ArcaError, ValidacionFiscalError, LoteComprobanteConflictoError) as exc:
+            # Prueba positiva acotada a ESTE intento. La reserva original nunca
+            # se libera. Si se pierde este commit, la confirmación sigue bloqueando.
+            motivo = (
+                "No se pudo comprobar el último número autorizado."
+                if isinstance(exc, ArcaError)
+                else str(exc)
+            )
+            self.lotes._registrar_evento_lote(
+                lote_id,
+                REANUDACION_NO_ENVIADA,
+                usuario_id,
+                motivo=motivo,
+                metadata_json={
+                    "operacion_id": op_id,
+                    "empresa_id": empresa_id,
+                    "confirmacion": IdempotenciaFiscalService.calcular_payload_hash(
+                        datos
+                    ),
+                },
+            )
+            await self.db.commit()
+            raise LoteComprobanteConflictoError(
+                f"No se envió el tramo. {motivo} Se conservan los números reservados. "
+                "Verificá el lote y revisá un nuevo plan antes de confirmar."
+            ) from exc
+
+        # A partir de la invocación, ninguna excepción prueba falta de envío.
+        try:
             await cliente.fe_cae_solicitar_lote(solicitudes)
         except ArcaError:
-            # ARCA puede haber autorizado pese al error. No reenviar automáticamente.
             pass
         return await self.verificar(lote_id, empresa_id, usuario_id, op_id)
 
     async def _reanudaciones(self, lote_id: int, empresa_id: int, op_id: int):
-        eventos = await self.db.scalars(
-            select(Evento.metadata_json)
-            .where(Evento.lote_id == lote_id, Evento.accion == REANUDACION_CONFIRMADA)
+        eventos = await self.db.execute(
+            select(Evento.accion, Evento.metadata_json)
+            .where(
+                Evento.lote_id == lote_id,
+                Evento.accion.in_([REANUDACION_CONFIRMADA, REANUDACION_NO_ENVIADA]),
+            )
             .order_by(Evento.id)
         )
-        return [
-            evento
-            for evento in eventos
+        confirmaciones = []
+        for accion, datos in eventos:
             if (
-                isinstance(evento, dict)
-                and evento.get("operacion_id") == op_id
-                and evento.get("empresa_id") == empresa_id
-            )
-        ]
+                not isinstance(datos, dict)
+                or datos.get("operacion_id") != op_id
+                or datos.get("empresa_id") != empresa_id
+            ):
+                continue
+            if accion == REANUDACION_CONFIRMADA:
+                confirmaciones.append({**datos, "sin_transmision": False})
+                continue
+            # Solo el último tramo puede tener un control previo en curso.
+            # Un evento ajeno, incompleto o anterior al contrato no lo desbloquea.
+            if confirmaciones:
+                ultima = confirmaciones[-1]
+                original = {k: v for k, v in ultima.items() if k != "sin_transmision"}
+                if original.get("version") == 2 and datos.get(
+                    "confirmacion"
+                ) == IdempotenciaFiscalService.calcular_payload_hash(original):
+                    ultima["sin_transmision"] = True
+        return confirmaciones
 
     @staticmethod
     def _es_replay_reanudacion(eventos, identidad, huella_clave) -> bool:
@@ -946,6 +1137,8 @@ class ReconciliacionLoteService:
             if grafo.autorizado(grafo.grupos[e.contexto.grupo_id])
         }
         for evento in eventos:
+            if evento["sin_transmision"]:
+                continue
             numeros = evento.get("numeros")
             if (
                 not isinstance(numeros, list)

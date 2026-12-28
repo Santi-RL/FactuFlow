@@ -3,6 +3,7 @@ import type {
   LoteComprobante,
   LoteComprobanteDetalle,
   VerificacionLote,
+  PlanReanudacion,
   LoteComprobanteSeguimiento,
   DuplicadosCoincidenciasPage,
   LoteComprobanteGruposPage,
@@ -52,7 +53,32 @@ class LotesComprobantesService {
     const response = await apiClient.post<VerificacionLote>(
       `/api/lotes-comprobantes/${id}/verificar-estado`,
       null,
-      { params: { operacion_id: operacionId, despues } },
+      { params: { operacion_id: operacionId, despues, background: despues === 0 } },
+    );
+    return response.data;
+  }
+
+  async planReanudacion(id: number, operacionId: number) {
+    const response = await apiClient.get<PlanReanudacion>(
+      `/api/lotes-comprobantes/${id}/plan-reanudacion`,
+      { params: { operacion_id: operacionId } },
+    );
+    return response.data;
+  }
+
+  async reanudarTramo(plan: PlanReanudacion, clave: string) {
+    const response = await apiClient.post<VerificacionLote>(
+      `/api/lotes-comprobantes/${plan.lote_id}/reanudar-numeracion-reservada`,
+      {
+        huella: plan.huella,
+        punto_venta: plan.punto_venta,
+        fecha_emision: plan.fecha_emision,
+        acepta_emision: true,
+      },
+      {
+        params: { operacion_id: plan.operacion_id },
+        headers: { "X-Idempotency-Key": clave },
+      },
     );
     return response.data;
   }

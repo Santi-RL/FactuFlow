@@ -6,8 +6,9 @@ Fecha: 03/10/2026.
 
 Estado: comparación legacy P1 y recuperación moderna individual P2 implementadas.
 El [cierre por comprobante](#recuperación-moderna-de-lotes) y la partición
-de la selección están implementados. El [P1 de recuperación](development-portfolio.md#recuperación-de-lotes-de-emisión-masiva)
-completa el recorrido desde el lote, incluida la verificación en segundo plano.
+de la selección se complementan con la [verificación y la reanudación desde
+el lote](pf-02-reanudacion-reservas.md). El [P1 de recuperación](development-portfolio.md#recuperación-de-lotes-de-emisión-masiva)
+mantiene separado el remanente nunca enviado.
 
 ## Evidencia y cortes
 
@@ -603,11 +604,12 @@ Cada autorización de reenvío se registra con su tramo en la misma transacción
 que valida la operación bloqueada. En concurrencia, una sola solicitud registra
 ese evento para los mismos números.
 Si cambia la numeración inmediatamente antes de enviar, se vuelve a la
-verificación por número reservado. Una respuesta ambigua, o una caída antes o
-después de enviar, conserva el estado reconciliable. Repetir la confirmación
+verificación por número reservado. Una respuesta ambigua o una caída sin prueba de no transmisión conservan
+el estado reconciliable. Las [condiciones de reanudación](pf-02-reanudacion-reservas.md)
+delimitan la continuidad del punto y el corte acreditado antes del envío. Repetir la confirmación
 consulta el resultado persistido. La misma clave con un plan distinto devuelve
 conflicto. Un tramo siguiente requiere una confirmación nueva y los CAE
-verificados y registrados de todos los tramos anteriores. La consulta del nuevo
+verificados y registrados de todos los tramos anteriores que pudieron enviarse. La consulta del nuevo
 plan compara el correlativo con los comprobantes ya cotejados y consulta por
 número los que aún necesitan verificación. La guarda original sigue activa
 hasta reconciliar toda la reserva.

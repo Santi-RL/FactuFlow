@@ -92,6 +92,7 @@ from app.services.reconciliacion_lote_service import (
     ReconciliacionLoteService,
 )
 from app.services.lote_worker import ensure_lote_worker_running
+from app.services import verificacion_lotes_worker
 from app.services.idempotencia_fiscal_service import (
     CreacionOperacionAmbiguaError,
     IdempotenciaFiscalError,
@@ -613,13 +614,21 @@ async def _resolver_remanente_legacy_aceptado(
         raise
 
 
-def _error_elegibilidad_lote(exc: ElegibilidadReceError) -> HTTPException:
+def _error_elegibilidad_lote(
+    exc: ElegibilidadReceError, *, reserva: bool = False
+) -> HTTPException:
     """Devuelve un conflicto fail-closed sin filtrar evidencia fiscal."""
     return HTTPException(
         status_code=exc.status_code,
         detail={
             "mensaje": exc.mensaje,
-            "errores": ["No se solicitó CAE ni se consultó capacidad batch a ARCA."],
+            "errores": [
+                (
+                    "Se conserva la reserva. Verificá el lote antes de continuar."
+                    if reserva
+                    else "No se solicitó CAE ni se consultó capacidad batch a ARCA."
+                )
+            ],
             "categoria_error": exc.categoria,
         },
     )
@@ -2095,6 +2104,10 @@ async def preparar_reanudacion_lote(
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except LoteComprobanteConflictoError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ElegibilidadReceError as exc:
+        raise _error_elegibilidad_lote(exc, reserva=True) from exc
+    except ValidacionFacturacionError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post(
@@ -2126,7 +2139,7 @@ async def reanudar_numeracion_reservada(
     except (LoteComprobanteConflictoError, DuplicadosLoteError) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ElegibilidadReceError as exc:
-        raise _error_elegibilidad_lote(exc) from exc
+        raise _error_elegibilidad_lote(exc, reserva=True) from exc
     except ValidacionFacturacionError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except DATABASE_TEMPORARILY_UNAVAILABLE_ERRORS as exc:
@@ -2139,6 +2152,8 @@ async def reanudar_numeracion_reservada(
 @router.post("/{lote_id}/verificar-estado", response_model=VerificacionLote)
 async def verificar_estado_lote(
     lote_id: int,
+    request: Request,
+    background: bool = Query(False),
     operacion_id: int = Query(..., gt=0),
     despues: int = Query(0, ge=0),
     limite: int = Query(POR_CONSULTA, ge=1, le=MAX_POR_CONSULTA),
@@ -2146,9 +2161,14 @@ async def verificar_estado_lote(
     current_user: Usuario = Depends(get_current_empresa_user),
     empresa_activa_id: int = Depends(get_current_empresa_id),
 ):
-    """Consulta una porción de la operación inmovilizada y conserva su avance."""
+    """Consulta una página o encarga una ronda durable de verificación."""
     try:
-        return await ReconciliacionLoteService(db).verificar(
+        servicio = ReconciliacionLoteService(db)
+        if background and not despues and ensure_lote_worker_running(request.app):
+            return await verificacion_lotes_worker.solicitar(
+                servicio, lote_id, empresa_activa_id, current_user.id, operacion_id
+            )
+        return await servicio.verificar(
             lote_id,
             empresa_activa_id,
             current_user.id,

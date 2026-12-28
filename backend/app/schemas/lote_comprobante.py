@@ -250,6 +250,7 @@ class VerificacionLote(BaseModel):
     sin_enviar: int
     rechazados: int
     siguiente: int | None = None
+    en_curso: bool = False
 
 
 class LoteComprobanteResumenResponse(LoteComprobanteResponse):
@@ -380,6 +381,15 @@ class LoteEliminarCompactarRequest(BaseModel):
     motivo: str = Field(..., min_length=3, max_length=500)
 
 
+class ComprobanteReservado(BaseModel):
+    numero: int
+    receptor: str
+    concepto: int
+    descripciones: list[str]
+    moneda: str
+    total: Decimal
+
+
 class PlanReanudacionLote(BaseModel):
     """Vista previa de solo lectura del sublote que conserva su reserva."""
 
@@ -395,6 +405,9 @@ class PlanReanudacionLote(BaseModel):
     cantidad_por_encima_del_correlativo: int
     primer_numero_a_enviar: int | None
     ultimo_numero_a_enviar: int | None
+    requiere_verificacion: bool
+    comprobantes: list[ComprobanteReservado]
+    totales_por_moneda: dict[str, Decimal]
     sin_enviar: int
     huella: str
     mensaje_confirmacion: str

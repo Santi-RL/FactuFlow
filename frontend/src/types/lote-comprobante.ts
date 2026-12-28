@@ -249,7 +249,32 @@ export interface DuplicadosErrorDetail {
   confirmacion_duplicado_logico?: string;
 }
 
+export interface PlanReanudacion {
+  lote_id: number;
+  operacion_id: number;
+  punto_venta: number;
+  tipo_comprobante: number;
+  fecha_emision: string;
+  primer_numero_a_enviar: number | null;
+  ultimo_numero_a_enviar: number | null;
+  ultimo_numero_reservado: number;
+  sin_enviar: number;
+  huella: string;
+  mensaje_confirmacion: string;
+  requiere_verificacion: boolean;
+  comprobantes: {
+    numero: number;
+    receptor: string;
+    concepto: number;
+    descripciones: string[];
+    moneda: string;
+    total: FiscalDecimal;
+  }[];
+  totales_por_moneda: Record<string, FiscalDecimal>;
+}
+
 export interface VerificacionLote {
+  en_curso?: boolean;
   operacion_id: number;
   autorizados: number;
   pendientes: number;

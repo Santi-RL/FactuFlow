@@ -18,6 +18,16 @@ Reglas vigentes desde 2026-05-22:
 
 ## [Unreleased]
 
+- La verificación del lote puede seguir en segundo plano al cerrar la pantalla.
+  El lote original permite revisar cada tramo reservado antes de confirmar su
+  emisión y muestra qué comprobantes siguen pendientes o quedaron sin enviar.
+  La confirmación de reintentos aclara el alcance sobre todas las páginas.
+- En lotes interrumpidos, una nueva comprobación equivalente de ARCA puede
+  conservar la habilitación del tramo reservado. Se verifica el punto en vivo
+  y se mantiene la reserva ante diferencias o incertidumbre.
+- Si se acredita que el control final detuvo una reanudación antes de enviar,
+  se puede revisar y confirmar otro plan sin repetir la solicitud anterior.
+
 ## [0.3.19] - 28/12/2026
 
 Publicada sobre `c1fd00ddf6b85d9790502ae7740a1c7aed29c708`.

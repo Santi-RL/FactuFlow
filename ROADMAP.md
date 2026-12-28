@@ -63,20 +63,14 @@ por un handoff anterior ni exigir completar iniciativas ajenas al rango aceptado
 
 ### 1. PF-02/PF-13/PF-17 — recuperación de lotes de emisión masiva
 
-**P1.** Entregar juntos el seguimiento en segundo plano y la recuperación
-desde el lote original. Resolver primero las reservas que quedan inmovilizadas.
+**P1.** Completar desde el lote original la preparación del remanente
+acreditado como nunca enviado, incluso durante la verificación. Mantenerlo
+separado de los tramos con numeración reservada y de los resultados inciertos.
 
-- Distinguir una nueva comprobación equivalente de un cambio real del punto
-  de venta. Separar una interrupción demostrable antes del envío de una
-  autorización incierta. Conservar numeración, contenido, fecha y evidencia.
-- Continuar la verificación aunque se cierre la pantalla. Al volver, mostrar
-  autorizados, rechazados, pendientes de verificación y comprobantes sin enviar,
-  con su próxima acción. Verificar nunca solicita un nuevo CAE.
-- Revisar y confirmar cada tramo habilitado con sus datos e importes exactos,
-  según el límite vigente de ARCA. Preparar aparte el remanente acreditado
-  como nunca enviado mientras continúa la verificación.
-- Probar el cambio de día entre la preparación y la solicitud de CAE. Si se
-  confirma una brecha, evaluar su corrección antes de los P2 independientes.
+- Conservar el seguimiento de la verificación y la confirmación expresa por
+  tramo. Validar el recorrido completo desde la lista y el detalle del lote.
+- Delimitar antes de los P2 la corrección del plazo fiscal en el envío
+  ordinario cuando cambia el día después de preparar la solicitud.
 
 Ver [alcance, dependencias y aceptación](docs/agents/development-portfolio.md#recuperación-de-lotes-de-emisión-masiva).
 

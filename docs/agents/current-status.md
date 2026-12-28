@@ -13,8 +13,7 @@ El estado desplegado autoritativo vive en el plano de control `VPS Hostinger` /
 
 - La release publicada más reciente es `v0.3.19`. Incluye validación de
   puntos y reservas al cargar lotes, resultados de emisión diferenciados,
-  recuperación por tramos y mejoras de PDF. El seguimiento automático de
-  la verificación en segundo plano continúa en el roadmap.
+  recuperación por tramos mediante la API y mejoras de PDF.
   El [dossier](../project/releases/v0.3.19-candidate.md) conserva el alcance,
   la revisión, la CI y el retorno del corte.
 - FastAPI, Vue 3 y persistencia SQLAlchemy; Alembic es el camino canónico de
@@ -70,7 +69,10 @@ permite retomar la verificación desde Comprobantes, acreditar la autorización
 y registrar el comprobante original en una transacción. En los lotes, el
 [cierre por grupo](pf-02-04-reconciliacion-integral-design.md#recuperación-moderna-de-lotes)
 recupera los comprobantes confirmados y conserva pendientes los resultados
-inciertos. El reintento del remanente requiere una nueva confirmación fiscal.
+inciertos. El [flujo de reservas](pf-02-reanudacion-reservas.md) separa
+la consulta en segundo plano de la confirmación de un tramo desde el lote.
+Los cambios de fuente permanecen en revisión. El reintento del remanente
+requiere una nueva confirmación fiscal.
 La revisión, el detalle y el PDF comparten el
 [precio unitario legible](pf-17-13-formato-argentino-design.md).
 Los formularios muestran fechas argentinas y transmiten ISO. Los reportes y los

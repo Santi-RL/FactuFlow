@@ -873,14 +873,34 @@ por separado para aislarlo. El detalle paginado
 identifica con `verificacion_propia` los grupos excluidos de la reconciliación
 externa. Un cambio de operación o una selección no verificable devuelve 409.
 
+Con `background=true` y `despues=0`, si hay worker, la API encarga una
+ronda de consulta, devuelve `en_curso=true` y conserva el cursor en el servidor.
+La ronda recorre páginas de cinco. El resumen refleja el avance. Consultar
+`GET /api/lotes-comprobantes/{lote_id}/resumen` hasta el cierre de la operación
+o el fin de la ronda. Un pedido repetido durante la ronda conserva su actor.
+Sin worker, o al continuar por cursor, se mantiene la respuesta por página.
+Verificar nunca habilita una solicitud automática de CAE.
+
 Las dos rutas de reanudación reciben el parámetro `operacion_id`. El plan
 distingue el rango reservado completo del próximo tramo, delimitado por
 `primer_numero_a_enviar` y `ultimo_numero_a_enviar` según la capacidad de
-ARCA. La confirmación envía `huella`, `fecha_emision`, `punto_venta` y
+ARCA. `comprobantes` y `totales_por_moneda` describen únicamente ese tramo,
+con importes decimales. Si `requiere_verificacion` es verdadero o el rango
+está vacío, verificar la operación antes de continuar. La confirmación
+envía `huella`, `fecha_emision`, `punto_venta` y
 `acepta_emision: true` con una `X-Idempotency-Key` por tramo. La respuesta usa el
 contrato de `verificar-estado`. El cliente debe verificar todos los CAE de un
 tramo y obtener un plan nuevo antes de confirmar el siguiente. Una respuesta
 incierta conserva la guarda de la operación.
+
+La reanudación exige un control en vivo del punto. Si cambió la revisión,
+solo una cadena completa de observaciones equivalentes de WSFE permite
+continuar. Cambiar de fuente requiere revisión. Un conflicto antes de
+transmitir el tramo conserva la numeración. Si el sistema acredita la
+interrupción del control final, verificar el lote y obtener un plan nuevo
+antes de confirmar con otra clave. Repetir la misma clave y el mismo plan
+solo relee el resultado. Nunca reintentar automáticamente tras un error.
+Ver [condiciones de recuperación](../agents/pf-02-reanudacion-reservas.md).
 
 Para el ciclo de polling de un lote activo, usar
 `GET /api/lotes-comprobantes/{lote_id}/seguimiento`. Es una allowlist mínima:

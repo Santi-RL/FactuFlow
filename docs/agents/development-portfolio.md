@@ -99,7 +99,7 @@ la [política de Dependabot](security.md#propuestas-de-dependabot) y las
 
 ### Recuperación de lotes de emisión masiva
 
-- **Ahora 1, P1.** Entregar juntos la reanudación desde el lote
+- **Ahora 1, P1.** Conservar juntos la reanudación desde el lote
   original y el seguimiento de su verificación. Reutilizar el
   [contrato de recuperación fiscal](pf-02-04-reconciliacion-integral-design.md#recuperación-moderna-de-lotes)
   y el [parche de reintentos seguros](pf-13-17-reintentos-seguros-parche.md).
@@ -113,7 +113,7 @@ la [política de Dependabot](security.md#propuestas-de-dependabot) y las
   avance, revisar lo pendiente o confirmar el siguiente tramo habilitado.
   Conservar el motivo técnico en el historial de soporte y expresar el
   mensaje visible en lenguaje administrativo.
-- **Reservas, P1.** PF-02 preserva la identidad original y la prueba de
+- **[Reservas, P1](pf-02-reanudacion-reservas.md).** PF-02 preserva la identidad original y la prueba de
   autorización. Distinguir una actualización equivalente del punto de un cambio
   efectivo, incluso si hubo cambios intermedios. Separar el corte acreditado
   antes de transmitir de la respuesta perdida. Una ausencia de respuesta o
@@ -131,7 +131,12 @@ la [política de Dependabot](security.md#propuestas-de-dependabot) y las
   verificación P1 y la selección de grupos del servidor. Preparar una
   corrección no permite cambiar un tramo reservado ni reenviar un resultado
   incierto.
-- **Después, P1.** Mostrar el plazo de la cola y revalidar antes del CAE.
+- **P1, control junto al envío.** En el procesamiento ordinario de un lote
+  de productos, una prueba sintética al límite de la ventana avanzó el reloj
+  un día después de reservar. La solicitud llegó al simulador fuera del plazo.
+  Delimitar la revalidación junto a la llamada antes de avanzar con los P2,
+  sin liberar reservas inciertas ni modificar la fecha.
+- **Después, P1.** Mostrar el plazo de la cola y preparar el remanente.
   El nuevo envío requiere confirmación de la fecha para la selección de filas
   nunca enviadas. Preservar período de servicio y vincular el nuevo intento
   con el origen.

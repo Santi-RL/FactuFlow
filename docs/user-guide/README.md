@@ -619,12 +619,22 @@ puede mostrar acciones de resolución. Estas acciones aparecen agrupadas bajo
 `Resolver pendientes` y el panel arranca cerrado para no mezclar casos
 excepcionales con la revisión normal del lote:
 
-- **Verificar estado** consulta en ARCA los comprobantes enviados desde FactuFlow.
-  Podés abrir un comprobante recuperado aunque queden otros pendientes. Elegí
-  **Continuar verificación** para consultar el siguiente bloque. Si ARCA todavía
-  no confirma el resultado, volvé más tarde al mismo lote.
+- **Verificar estado** consulta en ARCA los comprobantes de esta operación.
+  No emite comprobantes. Si ves **Verificación en curso**, podés cerrar la
+  pantalla y volver al mismo lote. Si aparece **Continuar verificación**,
+  elegí esa opción para consultar el bloque siguiente. Podés abrir cada
+  comprobante recuperado aunque queden otros pendientes.
+- **Revisar numeración reservada** permite consultar los números que quedaron
+  reservados tras una interrupción. Revisá la fecha, el punto de venta, los
+  destinatarios, las descripciones y los importes. **Cancelar** conserva la
+  reserva. **Confirmar y emitir este tramo** solicita la autorización solo
+  para esos números y con los datos originales. Si hay más tramos, verificá
+  el resultado y revisá el siguiente por separado.
+  Si cambió la habilitación del punto o queda un resultado sin confirmar,
+  conservá el lote y seguí la indicación de la pantalla. Ante una interrupción,
+  volvé a **Verificar estado** antes de decidir cómo continuar.
   **Sin enviar** identifica comprobantes que quedaron fuera del envío.
-  Verificá primero los pendientes y revisá qué acción habilita el lote.
+  Esos comprobantes no forman parte del tramo reservado.
 - **Reintentar fallidos** abarca todos los comprobantes fallidos habilitados
   del lote, incluso los de otras páginas. Si querés reintentar solo algunos,
   cancelá antes de confirmar. El procesamiento continúa en segundo plano.
