@@ -18,6 +18,12 @@ Reglas vigentes desde 2026-05-22:
 
 ## [Unreleased]
 
+## [0.3.19] - 28/12/2026
+
+Publicada sobre `c1fd00ddf6b85d9790502ae7740a1c7aed29c708`.
+[Release](https://github.com/Santi-RL/FactuFlow/releases/tag/v0.3.19) y
+[dossier](docs/project/releases/v0.3.19-candidate.md).
+
 - La validación de Excel en producción comprueba los puntos de venta en ARCA
   sin sincronizarlos. Una emisión pendiente en la misma serie impide usar
   «Emitir» hasta que se resuelva y se actualice el lote.
@@ -30,8 +36,9 @@ Reglas vigentes desde 2026-05-22:
 - Las pruebas del backend usan pytest 9.2.0 y pytest-asyncio 1.5.0.
 - Se actualizó Axios a 1.22.0 para corregir CVE-2026-144616 en la
   construcción de las URL de las solicitudes del frontend.
-- Se actualizaron Zeep a 5.0.0, pypdf a 7.4.2,
-  `parse5` a 8.1.1 y `postcss-selector-parser` a 7.2.1 por seguridad.
+- Se actualizaron Zeep a 5.0.0, pypdf a 7.4.2 y email-validator a 2.4.0.
+  También se actualizaron `parse5` a 8.1.1 y `postcss-selector-parser`
+  a 7.2.1 por seguridad.
   La auditoría de Python mantiene visible CVE-2026-137940 en Pillow 13.0.0
   con una [excepción temporal](docs/agents/security.md#excepción-temporal-de-pillow).
 - Dependabot agrupa parches de herramientas de desarrollo y propone cambios

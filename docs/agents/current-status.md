@@ -1,6 +1,6 @@
 # Estado aceptado del repositorio
 
-Última revisión: 11/12/2026.
+Última revisión: 28/12/2026.
 
 Estado: VIGENTE.
 
@@ -11,9 +11,11 @@ El estado desplegado autoritativo vive en el plano de control `VPS Hostinger` /
 
 ## Línea base aceptada
 
-- La release publicada más reciente es `v0.3.18`. Completa el formato
-  argentino en formularios, reportes, PDF y ejemplos de plantillas de Excel.
-  El [dossier](../project/releases/v0.3.18-candidate.md) conserva el alcance,
+- La release publicada más reciente es `v0.3.19`. Incluye validación de
+  puntos y reservas al cargar lotes, resultados de emisión diferenciados,
+  recuperación por tramos y mejoras de PDF. El seguimiento automático de
+  la verificación en segundo plano continúa en el roadmap.
+  El [dossier](../project/releases/v0.3.19-candidate.md) conserva el alcance,
   la revisión, la CI y el retorno del corte.
 - FastAPI, Vue 3 y persistencia SQLAlchemy; Alembic es el camino canónico de
   esquema fuera de tests controlados. Topología y salud de cada instalación se
