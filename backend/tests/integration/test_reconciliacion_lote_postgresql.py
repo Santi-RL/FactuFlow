@@ -28,7 +28,10 @@ from app.models.lote_comprobante import (
 from app.models.punto_venta import PuntoVenta
 from app.models.usuario import Usuario
 from app.schemas.lote_comprobante import ConfirmacionReanudacionLote
-from app.services.facturacion_service import FacturacionService
+from app.services.facturacion_service import (
+    FacturacionService,
+    ValidationError as ValidacionFiscalError,
+)
 from app.services.lote_comprobantes_service import (
     LoteComprobantesService,
     LoteComprobanteConflictoError,
@@ -191,6 +194,63 @@ async def preparar(db, monkeypatch, *, configurar_solicitudes=None):
     )
     await db.commit()
     return wsfe, params, ids
+
+
+@pytest.mark.integration
+async def test_vence_despues_del_registro_y_conserva_prefijo_y_reserva(monkeypatch):
+    """Un cambio de día durante el segundo bloque no afecta al primero."""
+    url = require_disposable_postgres_url(purpose="plazo fiscal al enviar un lote")
+    await _reset_schema(url)
+    _run_alembic("upgrade", "head", url)
+    engine = create_async_engine(url)
+    factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
+    dia = date(2026, 8, 14)
+    marcar = FacturacionService._marcar_solicitud_arca_iniciada
+
+    async def cruzar_medianoche(self, **kwargs):
+        nonlocal dia
+        await marcar(self, **kwargs)
+        if len(kwargs["intentos"]) == 2:
+            dia += timedelta(days=1)
+
+    def preparar_fechas(solicitudes):
+        monkeypatch.setattr("app.arca.plazo_emision.hoy_argentino", lambda: dia)
+        for solicitud in solicitudes:
+            solicitud.fecha_emision = date(2026, 8, 9)
+
+    monkeypatch.setattr(
+        FacturacionService, "_marcar_solicitud_arca_iniciada", cruzar_medianoche
+    )
+    try:
+        async with factory() as db:
+            wsfe, params, ids = await preparar(
+                db, monkeypatch, configurar_solicitudes=preparar_fechas
+            )
+        assert list(wsfe.enviados) == [1]
+        async with factory() as db:
+            servicio = ReconciliacionLoteService(db)
+            estado = await servicio.verificar(*params)
+            assert (estado.autorizados, estado.pendientes, estado.sin_enviar) == (
+                1,
+                2,
+                1,
+            )
+            assert await db.scalar(select(func.count(Comprobante.id))) == 1
+            for numero, gid in enumerate(ids[1:3], 2):
+                intento = await db.scalar(
+                    select(Intento).where(Intento.grupo_id == gid)
+                )
+                assert intento.numero_planificado == numero
+                assert intento.categoria_error == "fecha_emision_fuera_de_plazo"
+                assert intento.solicitud_arca_at is not None and intento.cae is None
+                assert (
+                    await db.get(Guarda, intento.guarda_rece_id)
+                ).fase == "requiere_reconciliacion"
+            with pytest.raises(ValidacionFiscalError, match="09/08/2026"):
+                await servicio.preparar_reanudacion(*params)
+        assert list(wsfe.enviados) == [1]
+    finally:
+        await engine.dispose()
 
 
 @pytest.mark.integration

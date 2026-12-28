@@ -18,6 +18,9 @@ Reglas vigentes desde 2026-05-22:
 
 ## [Unreleased]
 
+- La emisión individual y por lotes vuelve a comprobar el plazo de cada
+  comprobante antes del envío, incluso si cambia el día durante la espera.
+  Se conservan las fechas elegidas y las reservas con inicio registrado.
 - La verificación del lote puede seguir en segundo plano al cerrar la pantalla.
   El lote original permite revisar cada tramo reservado antes de confirmar su
   emisión y muestra qué comprobantes siguen pendientes o quedaron sin enviar.

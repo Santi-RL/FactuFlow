@@ -124,18 +124,13 @@ la [política de Dependabot](security.md#propuestas-de-dependabot) y las
   vez y conserva la partición y el motivo. PF-17 muestra avance y revisión
   exacta del tramo, incluidos concepto, descripción, importes, fecha y punto.
   Verificar que otro emisor o un acceso revocado no permitan confirmar.
-  Probar el cambio de día entre preparación y solicitud antes de ampliar el
-  flujo de fechas. El nuevo envío de un tramo exige confirmación expresa.
+  Mantener el [control del plazo junto al envío](pf-02-plazo-emision.md)
+  y la confirmación expresa de cada tramo.
 - **Ahora 3, P2.** El [diseño de diagnóstico y corrección](pf-13-17-diagnostico-recuperacion-lotes-design.md)
   amplía el detalle de los rechazos y las acciones por fila. Reutiliza la
   verificación P1 y la selección de grupos del servidor. Preparar una
   corrección no permite cambiar un tramo reservado ni reenviar un resultado
   incierto.
-- **P1, control junto al envío.** En el procesamiento ordinario de un lote
-  de productos, una prueba sintética al límite de la ventana avanzó el reloj
-  un día después de reservar. La solicitud llegó al simulador fuera del plazo.
-  Delimitar la revalidación junto a la llamada antes de avanzar con los P2,
-  sin liberar reservas inciertas ni modificar la fecha.
 - **Después, P1.** Mostrar el plazo de la cola y preparar el remanente.
   El nuevo envío requiere confirmación de la fecha para la selección de filas
   nunca enviadas. Preservar período de servicio y vincular el nuevo intento
@@ -489,8 +484,7 @@ Los cortes de notas individuales y descarga directa/ZIP tienen contratos
 implementados; su publicación se consulta en sus dossiers y su operación en el
 plano de control. La recuperación y la verificación de lotes forman una entrega.
 Los [ajustes de carga masiva](../../ROADMAP.md#ajustes-independientes-de-carga-masiva)
-son independientes de ese P1. Probar el cambio de día dentro de recuperación
-para evaluar cualquier brecha antes de continuar con plataforma y diagnóstico.
+son independientes de ese P1.
 La nueva preparación por vencimiento y el padrón mantienen sus dependencias.
 La historia externa PF-05 permanece en «Más adelante» sin bloquear estos
 consumidores. El constructor y las categorías completas son P2. El orden autoritativo está en el roadmap.

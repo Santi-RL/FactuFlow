@@ -29,6 +29,7 @@ from app.arca.models import (
     ComprobanteResponse,
     IvaItem,
 )
+from app.arca.plazo_emision import FechaFueraDePlazo, validar_plazos
 from app.arca.utils import clean_cuit, validate_cuit
 from app.arca.wsaa import WSAAClient
 from app.arca.wsfev1 import WSFEv1Client
@@ -789,6 +790,11 @@ class FacturacionService:
                 await self._verificar_evidencia_durable(
                     intentos, arca_requests, wsfe_client
                 )
+                plazos = [
+                    (date.fromisoformat(c.fecha_cbte), c.concepto)
+                    for c in arca_requests
+                ]
+                validar_plazos(plazos)
                 await self._marcar_solicitud_arca_iniciada(
                     elegibilidad=elegibilidad,
                     guarda=guarda,
@@ -798,6 +804,7 @@ class FacturacionService:
                     fase_solicitud_arca=fase_solicitud_arca,
                 )
                 arca_iniciada_en_esta_llamada = True
+                validar_plazos(plazos)
                 resultados_arca_sin_ordenar = await wsfe_client.fe_cae_solicitar_lote(
                     arca_requests
                 )
@@ -805,6 +812,36 @@ class FacturacionService:
                     arca_requests,
                     resultados_arca_sin_ordenar,
                 )
+            except FechaFueraDePlazo as exc:
+                respuestas = [
+                    self._respuesta_plazo_vencido(
+                        request,
+                        punto_venta_numero,
+                        arca.cbte_desde,
+                        totales,
+                        exc,
+                        inicio_registrado=arca_iniciada_en_esta_llamada,
+                    )
+                    for request, arca, totales in zip(
+                        requests, arca_requests, totales_por_request, strict=True
+                    )
+                ]
+                await self._persistir_intentos_y_guarda_rece(
+                    idempotencia=idempotencia,
+                    intentos=intentos,
+                    respuestas=respuestas,
+                    guarda=guarda,
+                    fase=(
+                        "reconciliacion"
+                        if arca_iniciada_en_esta_llamada
+                        else "cerrada_pre_arca"
+                    ),
+                    contexto="plazo_emision_batch",
+                    commit=(
+                        commit_rechazo_global if arca_iniciada_en_esta_llamada else True
+                    ),
+                )
+                return respuestas
             except ElegibilidadReceError as exc:
                 await self._rollback_seguro(
                     "revalidacion_rece_batch_inmediatamente_antes_arca"
@@ -1616,6 +1653,10 @@ class FacturacionService:
                 await self._verificar_evidencia_durable(
                     [intento], [arca_request], wsfe_client
                 )
+                plazos = [
+                    (date.fromisoformat(arca_request.fecha_cbte), arca_request.concepto)
+                ]
+                validar_plazos(plazos)
                 await self._marcar_solicitud_arca_iniciada(
                     elegibilidad=elegibilidad,
                     guarda=guarda,
@@ -1625,8 +1666,32 @@ class FacturacionService:
                     fase_solicitud_arca=fase_solicitud_arca,
                 )
                 arca_iniciada_en_esta_llamada = True
+                validar_plazos(plazos)
                 resultado = await wsfe_client.fe_cae_solicitar(arca_request)
 
+            except FechaFueraDePlazo as exc:
+                respuesta = self._respuesta_plazo_vencido(
+                    request,
+                    punto_venta_numero,
+                    proximo,
+                    totales,
+                    exc,
+                    inicio_registrado=arca_iniciada_en_esta_llamada,
+                )
+                await self._persistir_intento_y_guarda_rece(
+                    idempotencia=idempotencia,
+                    intento=intento,
+                    respuesta=respuesta,
+                    guarda=guarda,
+                    fase=(
+                        "reconciliacion"
+                        if arca_iniciada_en_esta_llamada
+                        else "cerrada_pre_arca"
+                    ),
+                    commit=commit,
+                    contexto="plazo_emision_individual",
+                )
+                return respuesta
             except ElegibilidadReceError as exc:
                 await self._rollback_seguro(
                     "revalidacion_rece_inmediatamente_antes_arca"
@@ -2350,6 +2415,35 @@ class FacturacionService:
                 zip(requests, totales_por_request)
             )
         ]
+
+    @staticmethod
+    def _respuesta_plazo_vencido(
+        request: EmitirComprobanteRequest,
+        punto_venta: int,
+        numero: int,
+        totales: dict,
+        error: FechaFueraDePlazo,
+        *,
+        inicio_registrado: bool,
+    ) -> EmitirComprobanteResponse:
+        # La marca durable se conserva incluso si el día cambió durante su commit.
+        accion = (
+            "Se conserva la numeración reservada. Verificá el estado antes de continuar."
+            if inicio_registrado
+            else "Revisá la fecha de emisión antes de volver a confirmar."
+        )
+        return EmitirComprobanteResponse(
+            exito=False,
+            tipo_comprobante=request.tipo_comprobante,
+            punto_venta=punto_venta,
+            numero=numero if inicio_registrado else 0,
+            fecha=request.fecha_emision,
+            total=totales["total"],
+            mensaje=f"No se envió la solicitud. {error.detalle}",
+            errores=[accion],
+            categoria_error="fecha_emision_fuera_de_plazo",
+            requiere_reconciliacion=inicio_registrado,
+        )
 
     def _respuesta_batch_sin_detalle_requiere_reconciliacion(
         self,
@@ -4987,20 +5081,10 @@ class FacturacionService:
 
     def _validar_fecha_emision_arca(self, fecha_emision: date, concepto: int) -> None:
         """Valida la ventana de fecha de comprobante admitida por WSFE."""
-        hoy = date.today()
-        dias = 10 if concepto in {2, 3} else 5
-        desde = hoy - timedelta(days=dias)
-        hasta = hoy + timedelta(days=dias)
-        if desde <= fecha_emision <= hasta:
-            return
-
-        tipo = "servicios" if concepto in {2, 3} else "productos"
-        raise ValidationError(
-            "La fecha de emisión "
-            f"{fecha_emision.strftime('%d/%m/%Y')} queda fuera de la ventana "
-            f"ARCA para {tipo}: debe estar entre "
-            f"{desde.strftime('%d/%m/%Y')} y {hasta.strftime('%d/%m/%Y')}."
-        )
+        try:
+            validar_plazos([(fecha_emision, concepto)])
+        except FechaFueraDePlazo as exc:
+            raise ValidationError(exc.detalle) from exc
 
     def _normalizar_tipo_documento(self, tipo_documento: int | str) -> str:
         """Convierte el tipo de documento a la representación persistida."""

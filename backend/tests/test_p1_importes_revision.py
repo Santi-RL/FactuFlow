@@ -184,12 +184,9 @@ async def punto_local(db_session, test_empresa):
 
 @pytest.fixture(autouse=True)
 def fecha_local(monkeypatch):
-    class FechaFija(date):
-        @classmethod
-        def today(cls):
-            return date(2026, 10, 9)
-
-    monkeypatch.setattr("app.services.facturacion_service.date", FechaFija)
+    monkeypatch.setattr(
+        "app.arca.plazo_emision.hoy_argentino", lambda: date(2026, 10, 9)
+    )
 
 
 @pytest.mark.asyncio

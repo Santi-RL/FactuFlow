@@ -82,6 +82,8 @@ o reduce una protección, detener la decisión e involucrar al usuario.
   [importes y previsualización fiscal común](pf-03-04-importes-previsualizacion-design.md).
   Separa corrección P1 implementada de admisibilidad/revisión, ampliación P2 de categorías y
   consumo por plantillas; preserva redondeos PF-03B.
+- PF-02. El [control del plazo de emisión](pf-02-plazo-emision.md) cubre el
+  cambio de día durante la preparación, el registro y la espera del envío.
 - PF-02/PF-04. La [reconciliación fiscal integral](pf-02-04-reconciliacion-integral-design.md)
   abarca la recuperación legacy, individual y por grupo.
   Distingue la comparación anterior y el cierre moderno implementados del

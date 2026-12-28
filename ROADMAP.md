@@ -69,8 +69,6 @@ separado de los tramos con numeración reservada y de los resultados inciertos.
 
 - Conservar el seguimiento de la verificación y la confirmación expresa por
   tramo. Validar el recorrido completo desde la lista y el detalle del lote.
-- Delimitar antes de los P2 la corrección del plazo fiscal en el envío
-  ordinario cuando cambia el día después de preparar la solicitud.
 
 Ver [alcance, dependencias y aceptación](docs/agents/development-portfolio.md#recuperación-de-lotes-de-emisión-masiva).
 
@@ -109,8 +107,8 @@ previa de APOC. Ver el [diseño de diagnóstico y recuperación](docs/agents/pf-
 ### 1. PF-13/PF-17 — plazo fiscal de emisión y recuperación del remanente
 
 **P1.** Mostrar el plazo en hora argentina y el estado de la cola antes de
-confirmar. Revalidar junto al envío. Si vence, permitir una fecha explícita
-nueva solo para lo acreditado como nunca enviado, con período de servicio y
+confirmar. Si vence, permitir una fecha explícita nueva solo para lo
+acreditado como nunca enviado, con período de servicio y
 vínculo de origen. Esta preparación depende de la
 [clasificación del lote original](docs/agents/development-portfolio.md#recuperación-de-lotes-de-emisión-masiva).
 

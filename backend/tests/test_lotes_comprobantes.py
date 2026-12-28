@@ -4722,25 +4722,12 @@ FECHA_VIGENCIA_RECE_TEST = date(2099, 12, 31)
 INSTANTE_RECE_TEST = datetime(2026, 8, 1, 12, 0, 0)
 
 
-class _FechaFiscalControlada(date):
-    """Reloj estable para conservar activa la ventana fiscal de facturación."""
-
-    @classmethod
-    def today(cls) -> date:
-        """Devuelve la fecha fiscal explícita compartida por estos tests."""
-        return cls(
-            FECHA_FISCAL_CONTROLADA_PF19B.year,
-            FECHA_FISCAL_CONTROLADA_PF19B.month,
-            FECHA_FISCAL_CONTROLADA_PF19B.day,
-        )
-
-
 @pytest.fixture(autouse=True)
 def _controlar_reloj_fecha_fiscal(monkeypatch: pytest.MonkeyPatch) -> None:
     """Fija los relojes fiscal y técnico sin omitir las validaciones de ARCA."""
     monkeypatch.setattr(
-        "app.services.facturacion_service.date",
-        _FechaFiscalControlada,
+        "app.arca.plazo_emision.hoy_argentino",
+        lambda: FECHA_FISCAL_CONTROLADA_PF19B,
     )
     monkeypatch.setattr(
         "app.services.puntos_venta_arca_service.PuntosVentaArcaService._obtener_ahora",
@@ -5604,8 +5591,9 @@ async def _preparar_reintento_manual_pf02b2(
         )
     await db_session.commit()
 
-    async def fake_validar_datos(self, request):
-        """Aísla la ventana temporal ARCA para usar una fecha fiscal fija."""
+    monkeypatch.setattr(
+        "app.arca.plazo_emision.hoy_argentino", lambda: FECHA_FISCAL_PF02B2
+    )
 
     async def fake_ticket(self, empresa, certificado):
         """Evita leer certificados o contactar WSAA."""
@@ -5618,7 +5606,6 @@ async def _preparar_reintento_manual_pf02b2(
         "app.services.facturacion_service.WSFEv1Client",
         wsfe_client_class,
     )
-    monkeypatch.setattr(FacturacionService, "_validar_datos", fake_validar_datos)
     monkeypatch.setattr(FacturacionService, "_obtener_ticket_acceso", fake_ticket)
     monkeypatch.setattr(
         FacturacionService,

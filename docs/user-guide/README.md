@@ -686,6 +686,13 @@ FactuFlow no elimina lotes con comprobantes autorizados, reconciliados o
 inciertos. Si el lote tiene valor fiscal o dudas sobre ARCA, debe conservarse o
 cerrarse por reconciliación/descarte, no borrarse.
 
+Si cambia el día mientras se procesa el lote, FactuFlow vuelve a comprobar
+las fechas con la hora argentina. Si alguna queda fuera de plazo, se detiene
+el envío de ese bloque. Los comprobantes ya emitidos siguen vigentes.
+Revisá el resultado antes de continuar. Si la numeración quedó reservada,
+usá **Verificar estado** en el lote original. No vuelvas a cargar el archivo
+completo ni cambies la fecha de un comprobante reservado.
+
 Cuando presionas `Emitir comprobantes válidos`, el lote queda en seguimiento y
 la pantalla muestra una barra de avance real. La barra informa comprobantes
 procesados, emitidos, fallidos, pendientes, tiempo transcurrido y tiempo
