@@ -509,3 +509,19 @@ Probar un rechazo anterior, vencimiento, cambio de emisor y dos confirmaciones
 simultáneas. Comprobar que el vencimiento impide confirmar y que solo se
 encola una vez la selección vigente. Repetir con el pendiente en otra página,
 por teclado y en pantalla pequeña.
+
+Para el [ensayo de reapertura](pf-02-remanente.md#reapertura-y-comprobación-del-punto-de-venta),
+usar 101 grupos en orden de Excel. A ya está autorizado. B recibió autorización
+sin respuesta local. C sigue reservado. Los 98 restantes nunca se enviaron.
+Cerrar el navegador después de solicitar la verificación y reiniciar el
+worker local. Desde otra sesión, comprobar que B se recuperó sin reenviarlo.
+Confirmar solo C y perder la respuesta después de su autorización simulada.
+Reabrir el lote y comparar las dos páginas con la selección completa.
+Distinguir en pantalla los pendientes de la página y los de todo el lote.
+
+Repetir con la misma revisión del punto y con una nueva consulta de ARCA
+que devuelve los mismos datos. En el primer caso, confirmar solo los 98,
+recargar y cotejar las 101 autorizaciones y sus vínculos. En el segundo,
+registrar si la vista ofrece una acción que luego se bloquea. Ante conflicto,
+comprobar que siguen las tres autorizaciones, sin otra solicitud, sin
+reintento en cola y sin cambios de fecha ni numeración.

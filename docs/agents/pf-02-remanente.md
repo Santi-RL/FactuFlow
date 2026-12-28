@@ -58,3 +58,21 @@ de reintento, concurrencia, rechazo, interrupción y reserva. En pantalla,
 probar consulta durante la verificación, cancelación, cambio de contexto y
 selección exacta, incluso fuera de la página visible. Revisar el cambio
 completo con `autoreview`.
+
+## Reapertura y comprobación del punto de venta
+
+El ensayo integral usa PostgreSQL descartable, un servicio fiscal simulado y
+sesiones independientes. Parte del lote interrumpido con la fecha, el punto
+y el orden explícito de los grupos. Verificar en segundo plano, recuperar
+la reserva después de perder la respuesta y confirmar el remanente desde
+otra sesión. Cotejar número, destinatario, importe y CAE por grupo, además
+de la cantidad de autorizaciones y del vínculo entre ambas operaciones.
+
+Hay dos caminos que deben distinguirse. Con la misma revisión del punto,
+el reintento admite el material original. Si al abrir el lote se actualiza
+la comprobación de ARCA, incluso con datos equivalentes, la reserva puede
+continuar bajo su propio contrato. La vista del remanente todavía ofrece
+confirmar, pero el reintento exige el identificador de revisión original y
+responde con conflicto sin encolar. El ensayo documenta esta limitación.
+No autoriza a omitir controles, cambiar la evidencia original o trasladar
+automáticamente la decisión sobre reservas a una emisión nueva.

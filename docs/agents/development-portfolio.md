@@ -106,8 +106,9 @@ la [política de Dependabot](security.md#propuestas-de-dependabot) y las
   Conservar la reserva, la comprobación de duplicados y la confirmación fiscal
   del tramo. La [revisión de los nunca enviados](pf-02-remanente.md)
   está disponible durante la verificación. El envío con la fecha original
-  exige el cierre y una confirmación separada. Queda validar el recorrido
-  integral al cambiar de sesión.
+  exige el cierre y una confirmación separada. Queda resolver el
+  [conflicto tras actualizar el punto](pf-02-remanente.md#reapertura-y-comprobación-del-punto-de-venta)
+  y distinguir en pantalla el total del lote de los pendientes de la página.
 - **Aceptación para administración.** Tras una interrupción, la persona puede
   retomar desde la lista o el detalle del mismo lote. Allí ve qué ocurrió,
   cuántos comprobantes se autorizaron, cuántos están por verificar, cuántos

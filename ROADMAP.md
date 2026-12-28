@@ -63,11 +63,11 @@ por un handoff anterior ni exigir completar iniciativas ajenas al rango aceptado
 
 ### 1. PF-02/PF-13/PF-17 — recuperación de lotes de emisión masiva
 
-**P1.** Validar el recorrido completo desde la lista y el detalle del lote
-con una interrupción, continuación de la verificación en segundo plano y
-reapertura desde otra sesión. Comprobar que las confirmaciones del tramo
-reservado y de los nunca enviados se mantienen separadas, incluso cuando
-un comprobante queda fuera de la página visible.
+**P1.** Resolver el [bloqueo al reabrir el lote](docs/agents/pf-02-remanente.md#reapertura-y-comprobación-del-punto-de-venta)
+cuando se actualiza la comprobación del punto de venta. Definir el criterio
+para los nunca enviados ante evidencia equivalente. Mostrar antes de confirmar
+si la selección se puede emitir y distinguirla del reintento de fallidos.
+Preservar el historial, la reserva y las dos confirmaciones independientes.
 
 Ver [alcance, dependencias y aceptación](docs/agents/development-portfolio.md#recuperación-de-lotes-de-emisión-masiva).
 
