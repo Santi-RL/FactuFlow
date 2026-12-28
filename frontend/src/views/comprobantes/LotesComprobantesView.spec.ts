@@ -586,7 +586,7 @@ describe("LotesComprobantesView", () => {
       estado: "requiere_reconciliacion",
       gruposConError: 1,
       gruposFallidos: 1,
-      esperado: "3 pendientes",
+      esperado: "4 pendientes",
     },
     {
       estado: "con_errores",
@@ -607,6 +607,8 @@ describe("LotesComprobantesView", () => {
       const lote = {
         ...base,
         estado,
+        // Hay un comprobante incierto, además del válido, el observado y el fallido.
+        grupos_emitidos: estado === "requiere_reconciliacion" ? base.total_grupos - 4 : 0,
         grupos_validos: 1,
         grupos_con_error: gruposConError,
         grupos_fallidos: gruposFallidos,
@@ -1196,6 +1198,27 @@ describe("LotesComprobantesView", () => {
     expect(ultimaLlamada[1]).not.toContain("ya no está disponible");
   });
 
+  it.each([0, 1])(
+    "evita el 100 %% azul con %i pendientes mientras falta el resultado",
+    async (pendientes) => {
+      const lote = loteActivoMock({
+        grupos_validos: pendientes,
+        grupos_emitidos: 0,
+        grupos_fallidos: 1432 - pendientes,
+      });
+      const wrapper = await mountView([], [lote], lote);
+      const avance = wrapper.get('[data-testid="avance-lote"]');
+      expect(avance.text()).not.toContain("100 %");
+      expect(avance.text()).toContain(
+        pendientes ? "99 % procesado" : "Esperando el resultado final",
+      );
+      expect(avance.get('[role="progressbar"]').attributes("aria-valuenow"))
+        .toBe(pendientes ? "99" : undefined);
+      expect(wrapper.find('[data-testid="resultado-lote"]').exists()).toBe(false);
+      wrapper.unmount();
+    },
+  );
+
   it("usa un solo request liviano por ciclo activo aunque el detalle esté abierto", async () => {
     vi.useFakeTimers();
     const activo = loteActivoMock();
@@ -1474,7 +1497,7 @@ describe("LotesComprobantesView", () => {
     const wrapper = await mountView([], [lote], resumen);
 
     expect(wrapper.text()).toContain(
-      "ARCA no informó la capacidad máxima por request",
+      "ARCA no informó la capacidad máxima por solicitud",
     );
     expect(wrapper.text()).toContain("ARCA no devolvió RegXReq");
   });
@@ -1491,6 +1514,8 @@ describe("LotesComprobantesView", () => {
     const lote = {
       ...loteResumenMock(),
       estado: "requiere_reconciliacion",
+      total_grupos: 11,
+      grupos_emitidos: 4,
       grupos_validos: 0,
       verificacion,
     };
@@ -1515,9 +1540,19 @@ describe("LotesComprobantesView", () => {
         .findAll("button")
         .find((b) => /Verificar estado|Continuar verificación/.test(b.text()))!;
     expect(panel.text()).toContain("6 pendientes de verificación");
+    expect(wrapper.get('[data-testid="lote-reciente-12"]').text()).toContain(
+      "6 por verificar",
+    );
+    expect(wrapper.get('[data-testid="resultado-lote"]').text()).toContain(
+      "4 emitidos · 6 pendientes de verificación · 1 sin enviar",
+    );
+    expect(wrapper.find('[role="progressbar"]').exists()).toBe(false);
     await accion().trigger("click");
     await flushPromises();
     expect(accion().text()).toContain("Continuar verificación");
+    expect(wrapper.get('[data-testid="resultado-lote"]').text()).toContain(
+      "Continuar verificación",
+    );
     await accion().trigger("click");
     await flushPromises();
     expect(lotesComprobantesService.verificarEstado).toHaveBeenLastCalledWith(
@@ -1528,7 +1563,97 @@ describe("LotesComprobantesView", () => {
     expect(lotesComprobantesService.reintentarFallidos).not.toHaveBeenCalled();
   });
 
-  it("cuenta pendientes de reconciliación en el avance de lote incierto", async () => {
+  it.each([
+    [
+      "fallido",
+      0,
+      14,
+      "No se emitió ningún comprobante",
+      "0 emitidos · 14 fallidos",
+    ],
+    ["autorizado_parcial", 8, 6, "Emisión parcial", "8 emitidos · 6 fallidos"],
+    ["completado", 14, 0, "Emisión completa", "14 emitidos"],
+  ] as const)(
+    "presenta el resultado de %s sin confundirlo con el avance",
+    async (estado, emitidos, fallidos, titulo, detalle) => {
+      const lote = {
+        ...loteResumenMock(),
+        estado,
+        grupos_validos: 0,
+        total_grupos: 14,
+        grupos_emitidos: emitidos,
+        grupos_fallidos: fallidos,
+      };
+      const wrapper = await mountView([], [lote], lote);
+      const resultado = wrapper.get('[data-testid="resultado-lote"]');
+      expect(resultado.attributes("role")).toBe("status");
+      expect(resultado.text()).toContain(titulo);
+      expect(resultado.text()).toContain(detalle);
+      expect(wrapper.text()).not.toContain("% procesado");
+      expect(wrapper.text()).not.toContain("Totales listos para emitir");
+      expect(wrapper.find('[role="progressbar"]').exists()).toBe(false);
+      wrapper.unmount();
+    },
+  );
+
+  it.each([31, 32])(
+    "solo identifica el remanente sin enviar del cierre vigente %i",
+    async (operacion) => {
+      const lote = {
+        ...loteResumenMock(),
+        estado: "autorizado_parcial",
+        grupos_validos: 0,
+        grupos_emitidos: 3,
+        grupos_fallidos: 1,
+        total_grupos: 4,
+        metadata_json: {
+          operacion_idempotente_id: operacion,
+          verificacion_final: {
+            operacion_id: 31,
+            autorizados: 3,
+            pendientes: 0,
+            sin_enviar: 1,
+            rechazados: 0,
+          },
+        },
+      };
+      const wrapper = await mountView([], [lote], lote);
+      const resultado = wrapper.get('[data-testid="resultado-lote"]');
+      expect(resultado.text()).toContain(
+        operacion === 31
+          ? "3 emitidos · 1 sin enviar"
+          : "3 emitidos · 1 fallido",
+      );
+      wrapper.unmount();
+    },
+  );
+
+  it("actualiza una reserva sin volver a cargar el archivo ni iniciar una emisión", async () => {
+    const lote = {
+      ...loteResumenMock(),
+      bloqueo_emision: "Hay una emisión pendiente de verificación.",
+    };
+    const wrapper = await mountView([], [lote], lote);
+    const emitir = () =>
+      wrapper
+        .findAll("button")
+        .find((b) => b.text().includes("Emitir comprobantes válidos"))!;
+    expect(emitir().attributes("disabled")).toBeDefined();
+    expect(wrapper.text()).not.toContain("Totales listos para emitir");
+    expect(wrapper.text()).not.toContain("puede emitirse");
+    expect(wrapper.get('[data-testid="resultado-lote"]').text()).toContain(
+      lote.bloqueo_emision,
+    );
+    mockedLotesDetalle.obtenerResumen.mockResolvedValueOnce(loteResumenMock());
+    await wrapper.get('[data-testid="resultado-lote"] button').trigger("click");
+    await flushPromises();
+    expect(emitir().attributes("disabled")).toBeUndefined();
+    expect(lotesComprobantesService.procesar).not.toHaveBeenCalled();
+    expect(lotesComprobantesService.validar).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it("muestra la incertidumbre sin barra completa ni totales para emitir", async () => {
     const lote = {
       ...loteResumenMock(),
       estado: "requiere_reconciliacion",
@@ -1560,8 +1685,10 @@ describe("LotesComprobantesView", () => {
       estado: null,
     });
 
-    expect(wrapper.text()).toContain("No hay comprobantes listos para emitir");
-    expect(wrapper.text()).toContain("Pendientes visibles 1");
+    expect(wrapper.get('[data-testid="resultado-lote"]').text()).toContain("Emisión sin confirmar");
+    expect(wrapper.find('[data-testid="avance-lote"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="totales-lote"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain("1 pendiente visible");
     expect(wrapper.text()).toContain(
       "El procesamiento quedó en estado incierto. No reintentes este lote.",
     );

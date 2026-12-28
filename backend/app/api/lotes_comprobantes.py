@@ -1145,16 +1145,22 @@ async def validar_archivo_lote(
             formato_version_id=formato_version_id,
             perfil_carga_masiva_snapshot=perfil_snapshot,
         )
+    except ElegibilidadReceError as exc:
+        raise _error_elegibilidad_lote(exc) from exc
     except LoteComprobanteError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
         ) from exc
 
+    bloqueo = await service.bloqueo_emision_lote(lote)
+    respuesta = _serialize_lote(lote)
+    if bloqueo:
+        respuesta.mensaje_resumen = bloqueo
     return LoteValidacionResponse(
-        lote=_serialize_lote(lote),
-        puede_emitirse=_lote_puede_emitirse(lote),
+        lote=respuesta,
+        puede_emitirse=not bloqueo and _lote_puede_emitirse(lote),
         requiere_background=lote.total_grupos > settings.batch_sync_limit,
-        mensaje=lote.mensaje_resumen or "Lote validado",
+        mensaje=bloqueo or lote.mensaje_resumen or "Lote validado",
     )
 
 
@@ -2303,10 +2309,14 @@ async def obtener_resumen_lote(
         )
     except LoteComprobanteError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    resumen_operativo["bloqueo_emision"] = await service.bloqueo_emision_lote(lote)
     resumen_operativo["verificacion"] = await ReconciliacionLoteService(db).resumen(
         lote
     )
-    return _serialize_lote_resumen(lote, resumen_operativo)
+    respuesta = _serialize_lote_resumen(lote, resumen_operativo)
+    if respuesta.bloqueo_emision:
+        respuesta.mensaje_resumen = respuesta.bloqueo_emision
+    return respuesta
 
 
 @router.get(

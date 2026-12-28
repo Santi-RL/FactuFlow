@@ -18,6 +18,12 @@ Reglas vigentes desde 2026-05-22:
 
 ## [Unreleased]
 
+- La validación de Excel en producción comprueba los puntos de venta en ARCA
+  sin sincronizarlos. Una emisión pendiente en la misma serie impide usar
+  «Emitir» hasta que se resuelva y se actualice el lote.
+- La barra de avance solo aparece durante el procesamiento o la espera en
+  cola. Al terminar se distinguen los comprobantes emitidos, fallidos y
+  pendientes de verificación.
 - Mypy pasa a ser una herramienta opcional de análisis del backend. La
   instalación habitual de desarrollo y la CI dejan de instalarlo.
 - Las pruebas del frontend usan jsdom 31.3.0.

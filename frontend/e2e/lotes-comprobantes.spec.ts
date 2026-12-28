@@ -73,19 +73,72 @@ test.describe("Emisión masiva", () => {
       .click();
     await page.getByRole("button", { name: /emitir con esta fecha/i }).click();
 
-    await expect(
-      page.getByText(/lote procesado|emisión iniciada/i),
-    ).toBeVisible();
+    await expect(page.getByTestId("resultado-lote")).toContainText("Emisión completa");
+    await expect(page.getByTestId("avance-lote")).toHaveCount(0);
     await expect(
       page.getByRole("main").getByText("Completado", { exact: true }).first(),
     ).toBeVisible();
-    await expect(
-      page
-        .getByRole("main")
-        .getByText(/todos los comprobantes del lote fueron emitidos/i)
-        .first(),
-    ).toBeVisible();
+    await expect(page.getByTestId("resultado-lote")).toContainText(/\d+ emitido/);
   });
+
+  for (const ancho of [390, 1366]) {
+    test(`un lote con 14 fallidos no presenta el avance como éxito a ${ancho} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: ancho, height: 844 });
+      const lote = {
+        id: 41,
+        empresa_id: 1,
+        nombre_archivo: "Servicios de noviembre.xlsx",
+        estado: "fallido",
+        total_grupos: 14,
+        total_filas: 14,
+        grupos_validos: 0,
+        grupos_con_error: 0,
+        grupos_emitidos: 0,
+        grupos_fallidos: 14,
+        grupos_descartados: 0,
+        grupos_reconciliados_externos: 0,
+        created_at: "2026-12-10T19:34:00Z",
+        started_at: "2026-12-10T19:34:03Z",
+        finished_at: "2026-12-10T19:34:05Z",
+        mensaje_resumen: "No se pudo emitir ningún comprobante del lote.",
+        control_duplicados: { estado: "sin_coincidencias" },
+      };
+      await page.route("**/api/lotes-comprobantes", (route) =>
+        route.fulfill({ json: [lote] }),
+      );
+      await page.route("**/api/lotes-comprobantes/41/resumen", (route) =>
+        route.fulfill({ json: lote }),
+      );
+      await page.route("**/api/lotes-comprobantes/41/grupos**", (route) =>
+        route.fulfill({
+          json: {
+            items: [],
+            total: 14,
+            page: 1,
+            per_page: 100,
+            total_pages: 1,
+          },
+        }),
+      );
+      await page
+        .getByRole("button", { name: "Actualizar", exact: true })
+        .click();
+      await page.getByTestId("lote-reciente-41").press("Enter");
+      const resultado = page.getByTestId("resultado-lote");
+      await expect(resultado).toContainText("No se emitió ningún comprobante");
+      await expect(resultado).toContainText("0 emitidos · 14 fallidos");
+      await expect(page.getByTestId("avance-lote")).toHaveCount(0);
+      await expect(page.getByTestId("totales-lote")).toHaveCount(0);
+      await resultado.evaluate((element) =>
+        element.scrollIntoView({ block: "center" }),
+      );
+      const limites = await resultado.boundingBox();
+      expect(limites!.x).toBeGreaterThanOrEqual(0);
+      expect(limites!.x + limites!.width).toBeLessThanOrEqual(ancho);
+    });
+  }
 
   test("advierte una segunda carga contablemente equivalente sin avisar duplicados anónimos internos", async ({
     page,

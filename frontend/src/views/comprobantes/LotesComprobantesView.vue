@@ -48,6 +48,7 @@ import {
   type LoteComprobanteResumen,
   type LoteOpcionesFechas,
   type ReconciliacionExternaItem,
+  type VerificacionLote,
 } from "@/types/lote-comprobante";
 import {
   resolverPerfilCargaMasiva,
@@ -174,6 +175,7 @@ let formatosImportacionRequestId = 0;
 let perfilesCargaMasivaRequestId = 0;
 let puntosVentaRequestId = 0;
 let detalleLoteRequestId = 0;
+let validacionRequestId = 0;
 let gruposLoteRequestId = 0;
 let detalleCoincidenciasRequestId = 0;
 let operacionDuplicadosRequestId = 0;
@@ -477,6 +479,7 @@ const puedeProcesar = computed(() => {
   if (!loteActual.value) return false;
 
   return (
+    !loteActual.value.bloqueo_emision &&
     loteActual.value.grupos_validos > 0 &&
     loteActual.value.estado === "validado"
   );
@@ -505,18 +508,28 @@ const presentarMensajeLote = (
 const hayRevisionDuplicadosPendiente = computed(() =>
   requiereRevisionDuplicados(loteActual.value?.control_duplicados),
 );
-const mensajeResumenLotePresentacion = computed(() =>
-  presentarMensajeLote(
-    loteActual.value?.mensaje_resumen,
-    loteActual.value?.control_duplicados,
-  ),
+const mensajeResumenLotePresentacion = computed(
+  () =>
+    loteActual.value?.bloqueo_emision ||
+    presentarMensajeLote(
+      loteActual.value?.mensaje_resumen,
+      loteActual.value?.control_duplicados,
+    ),
 );
 const mensajePrincipalGrupo = (grupo: LoteComprobanteGrupoDetalle) => {
+  if (
+    loteActual.value?.bloqueo_emision &&
+    grupo.estado === "validado" &&
+    grupo.mensajes_json[0] === "Validado correctamente. Listo para emitir."
+  ) {
+    return "Validado. La emisión del lote sigue pendiente.";
+  }
   if (grupo.mensajes_json[0]) return grupo.mensajes_json[0];
   return hayRevisionDuplicadosPendiente.value
     ? "Sin errores de validación en este comprobante. La revisión general de coincidencias del lote sigue pendiente."
     : "Sin observaciones";
 };
+
 const hayFallidosParaReintentar = computed(
   () =>
     loteActual.value?.estado !== "requiere_reconciliacion" &&
@@ -688,9 +701,18 @@ const progresoLote = computed(() => {
     : null;
   return calcularProgresoLote(loteActual.value, timerNow.value, inicioLocal);
 });
-const porcentajeProcesado = computed(() => {
-  return progresoLote.value?.porcentaje || 0;
+const esperandoResultado = computed(() => {
+  const avance = progresoLote.value;
+  return (
+    !!avance?.estaProcesando &&
+    avance.totalEmitible > 0 &&
+    avance.procesados >= avance.totalEmitible
+  );
 });
+// El redondeo puede dar 100 % aun cuando falten comprobantes.
+const porcentajeProcesado = computed(() =>
+  Math.min(99, progresoLote.value?.porcentaje || 0),
+);
 const resumenAvanceLote = computed(() => {
   if (!progresoLote.value) return "Sin lote seleccionado";
   if (progresoLote.value.totalEmitible === 0) {
@@ -710,11 +732,6 @@ const detalleAvanceLote = computed(() => {
     const progreso = progresoLote.value;
     return `Seleccionados ${progreso.totalEmitible} · Autorizados ${progreso.autorizados} · Fallidos ${progreso.fallidos} · Pendientes ${progreso.pendientes} · Inciertos ${progreso.inciertos}`;
   }
-  if (loteActual.value?.estado === "requiere_reconciliacion") {
-    return `Emitidos ${loteActual.value?.grupos_emitidos || 0} · Fallidos ${
-      loteActual.value?.grupos_fallidos || 0
-    } · Pendientes visibles ${formatearNumero(totalPendientesResolucion.value)}`;
-  }
   return `Emitidos ${loteActual.value?.grupos_emitidos || 0} · Fallidos ${
     loteActual.value?.grupos_fallidos || 0
   } · Pendientes ${progresoLote.value.pendientes}`;
@@ -723,7 +740,9 @@ const mostrarBarraIndeterminada = computed(() => {
   return (
     !!progresoLote.value &&
     progresoLote.value.estaActivo &&
-    (progresoLote.value.estaEnCola || progresoLote.value.procesados === 0)
+    (progresoLote.value.estaEnCola ||
+      progresoLote.value.procesados === 0 ||
+      esperandoResultado.value)
   );
 });
 const tiempoRestanteTexto = computed(() => {
@@ -741,11 +760,19 @@ const siguienteAccionLote = computed(() => {
   if (progresoLote.value?.estaActivo) {
     return "Seguir el avance sin recargar ni reintentar el lote.";
   }
+  if (loteActual.value.bloqueo_emision) {
+    return "Cuando se resuelva la emisión anterior, actualizá el lote. No hace falta volver a cargar el Excel.";
+  }
   if (puedeProcesar.value) {
     return "Revisar totales y emitir solo después de confirmar la advertencia fiscal.";
   }
   if (loteActual.value.estado === "requiere_reconciliacion") {
-    return "Resolver pendientes antes de cualquier reintento operativo.";
+    if (loteActual.value.verificacion && siguienteVerificacion.value) {
+      return "Elegí «Continuar verificación» para revisar los comprobantes restantes. No vuelvas a emitir.";
+    }
+    return loteActual.value.verificacion
+      ? "Abrí «Resolver pendientes del lote» y elegí «Verificar estado». No vuelvas a emitir."
+      : "Verificá los comprobantes en ARCA antes de cualquier reintento.";
   }
   if (necesitaCorreccion.value) {
     return "Corregir observaciones desde el archivo observado y volver a validar.";
@@ -864,15 +891,135 @@ const pluralizar = (cantidad: number, singular: string, plural: string) => {
   return `${formatearNumero(cantidad)} ${cantidad === 1 ? singular : plural}`;
 };
 
+// Al cerrar una verificación, los grupos sin enviar pasan a "fallido".
+// No arrastrar cantidades históricas si hubo otro reintento o resolución.
+const sinEnviarAlCierre = (lote: LoteComprobante) => {
+  const cierre = lote.metadata_json?.verificacion_final as
+    VerificacionLote | undefined;
+  if (
+    !cierre ||
+    !Number.isInteger(cierre.operacion_id) ||
+    cierre.operacion_id !== lote.metadata_json?.operacion_idempotente_id ||
+    cierre.pendientes !== 0 ||
+    cierre.autorizados !== lote.grupos_emitidos ||
+    !Number.isInteger(cierre.sin_enviar) ||
+    cierre.sin_enviar < 1 ||
+    cierre.sin_enviar > lote.grupos_fallidos ||
+    cierre.sin_enviar + cierre.rechazados !== lote.grupos_fallidos
+  )
+    return 0;
+  return cierre.sin_enviar;
+};
+
+const resultadoVisible = computed<{
+  tipo: "success" | "warning" | "error" | "info";
+  titulo: string;
+  detalle: string;
+} | null>(() => {
+  const lote = loteActual.value;
+  if (!lote || esEstadoLoteActivo(lote.estado)) return null;
+  if (lote.bloqueo_emision) {
+    return {
+      tipo: "warning",
+      titulo: "Emisión pendiente",
+      detalle: lote.bloqueo_emision,
+    };
+  }
+  const emitidos = pluralizar(lote.grupos_emitidos, "emitido", "emitidos");
+  const sinEnviar = sinEnviarAlCierre(lote);
+  const fallidos = lote.grupos_fallidos - sinEnviar;
+  const noEmitidos = [
+    fallidos && pluralizar(fallidos, "fallido", "fallidos"),
+    sinEnviar && formatearNumero(sinEnviar) + " sin enviar",
+  ];
+  const observados = pluralizar(
+    lote.grupos_con_error,
+    "observado",
+    "observados",
+  );
+  if (lote.estado === "requiere_reconciliacion") {
+    const v = lote.verificacion;
+    return {
+      tipo: "warning",
+      titulo: v
+        ? "Emisión sin confirmar en esta operación"
+        : "Emisión sin confirmar",
+      detalle: v
+        ? [
+            pluralizar(v.autorizados, "emitido", "emitidos"),
+            pluralizar(
+              v.pendientes,
+              "pendiente de verificación",
+              "pendientes de verificación",
+            ),
+            formatearNumero(v.sin_enviar) + " sin enviar",
+            v.rechazados && pluralizar(v.rechazados, "rechazado", "rechazados"),
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        : lote.mensaje_resumen ||
+          "ARCA pudo haber autorizado comprobantes. Verificá el resultado.",
+    };
+  }
+  if (lote.estado === "fallido") {
+    return {
+      tipo: "error",
+      titulo: "No se emitió ningún comprobante",
+      detalle: [emitidos, ...noEmitidos].filter(Boolean).join(" · "),
+    };
+  }
+  if (lote.estado === "con_errores") {
+    return {
+      tipo: "warning",
+      titulo: "Corregí el archivo antes de emitir",
+      detalle: [observados, lote.mensaje_resumen].filter(Boolean).join(" · "),
+    };
+  }
+  if (lote.estado === "completado") {
+    return { tipo: "success", titulo: "Emisión completa", detalle: emitidos };
+  }
+  if (lote.estado === "autorizado_parcial" || loteCerrado.value) {
+    return {
+      tipo: loteCerrado.value ? "info" : "warning",
+      titulo: loteCerrado.value ? "Lote cerrado" : "Emisión parcial",
+      detalle: [
+        emitidos,
+        lote.grupos_reconciliados_externos &&
+          pluralizar(
+            lote.grupos_reconciliados_externos,
+            "emitido fuera de FactuFlow",
+            "emitidos fuera de FactuFlow",
+          ),
+        ...noEmitidos,
+        lote.grupos_con_error && observados,
+        lote.grupos_validos &&
+          formatearNumero(lote.grupos_validos) + " sin emitir",
+        lote.grupos_descartados &&
+          pluralizar(lote.grupos_descartados, "descartado", "descartados"),
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    };
+  }
+  return null;
+});
+
 const resumenPrincipalLote = (lote: LoteComprobante) => {
   if (lote.estado === "requiere_reconciliacion") {
+    const verificacion =
+      loteActual.value?.id === lote.id ? loteActual.value.verificacion : null;
+    if (verificacion) {
+      return formatearNumero(verificacion.pendientes) + " por verificar";
+    }
+    // La lista no incluye los grupos inciertos como contador independiente.
     const pendientes =
-      lote.grupos_validos + lote.grupos_con_error + lote.grupos_fallidos;
-    return pluralizar(
-      pendientes || lote.total_grupos,
-      "pendiente",
-      "pendientes",
-    );
+      lote.total_grupos -
+      lote.grupos_emitidos -
+      lote.grupos_reconciliados_externos -
+      lote.grupos_descartados;
+    return pendientes > 0
+      ? pluralizar(pendientes, "pendiente", "pendientes")
+      : "Sin confirmar";
   }
   if (lote.estado === "con_errores" && lote.grupos_con_error > 0) {
     return pluralizar(lote.grupos_con_error, "observado", "observados");
@@ -906,7 +1053,7 @@ const resumenPrincipalLote = (lote: LoteComprobante) => {
   if (lote.grupos_validos > 0) {
     if (
       lote.id === loteActual.value?.id &&
-      requiereRevisionDuplicados(loteActual.value.control_duplicados)
+      (loteActual.value.bloqueo_emision || requiereRevisionDuplicados(loteActual.value.control_duplicados))
     ) {
       return pluralizar(
         lote.grupos_validos,
@@ -1557,6 +1704,9 @@ const validarArchivo = async () => {
     return;
   }
 
+  const solicitud = ++validacionRequestId;
+  const vigente = () =>
+    !componenteDesmontado && solicitud === validacionRequestId;
   validandoArchivo.value = true;
   try {
     const resultado = await lotesComprobantesService.validar(
@@ -1565,8 +1715,23 @@ const validarArchivo = async () => {
       opcionesFechas.value,
       perfilAplicadoId.value,
     );
+    if (!vigente()) return;
     await cargarLotes(true);
-    await cargarDetalleLote(resultado.lote.id, true);
+    if (!vigente()) return;
+    const actualizado = await cargarDetalleLote(resultado.lote.id, true);
+    if (!actualizado || !vigente()) return;
+    if (
+      resultado.puede_emitirse === false ||
+      loteActual.value?.bloqueo_emision
+    ) {
+      showWarning(
+        resultado.lote.estado === "con_errores"
+          ? "Archivo con observaciones"
+          : "Emisión pendiente",
+        loteActual.value?.bloqueo_emision || resultado.mensaje,
+      );
+      return;
+    }
     showSuccess(
       "Archivo validado",
       presentarMensajeValidacion(resultado.mensaje),
@@ -1579,13 +1744,16 @@ const validarArchivo = async () => {
       );
     }
   } catch (error: any) {
+    if (!vigente()) return;
     showError(
-      "El archivo tiene problemas",
-      error.response?.data?.detail ||
-        "Revisa la plantilla y vuelve a intentarlo.",
+      "No se pudo validar el archivo",
+      detalleErrorComoTexto(
+        error.response?.data?.detail,
+        "Revisá la plantilla y volvé a intentarlo.",
+      ),
     );
   } finally {
-    validandoArchivo.value = false;
+    if (vigente()) validandoArchivo.value = false;
   }
 };
 
@@ -1775,6 +1943,27 @@ const detalleErrorComoTexto = (detail: unknown, fallback: string): string => {
   return partes.join(" ") || fallback;
 };
 
+const notificarResultado = (
+  lote: LoteComprobante,
+  mensaje: string,
+  reintento = false,
+) => {
+  if (esEstadoLoteActivo(lote.estado)) {
+    showInfo(reintento ? "Reintento iniciado" : "Emisión iniciada", mensaje);
+  } else if (lote.estado === "fallido") {
+    showError("No se emitió ningún comprobante", mensaje);
+  } else if (lote.estado === "completado") {
+    showSuccess("Emisión completa", mensaje);
+  } else {
+    showWarning(
+      lote.estado === "requiere_reconciliacion"
+        ? "Emisión sin confirmar"
+        : "Lote con pendientes",
+      mensaje,
+    );
+  }
+};
+
 const procesarLote = async () => {
   if (procesandoLote.value) return;
   if (!loteActual.value) {
@@ -1785,6 +1974,7 @@ const procesarLote = async () => {
     return;
   }
 
+  if (loteActual.value.bloqueo_emision) return;
   const contexto = crearContextoSolicitudDuplicados("procesar");
   if (!contexto) return;
   if (mostrarConfirmacionFechaFiscal.value) {
@@ -1801,12 +1991,13 @@ const procesarLote = async () => {
       obtenerIdempotencyKeyProcesar(),
       confirmacionDuplicadoProcesar.value || undefined,
     );
-    showSuccess(
-      resultado.en_progreso ? "Emisión iniciada" : "Lote procesado",
-      resultado.mensaje,
-    );
+    if (!contextoSolicitudDuplicadosVigente(contexto)) return;
+    // El resultado recibido sigue visible aunque falle la recarga del resumen.
+    loteActual.value = { ...loteActual.value, ...resultado.lote };
+    notificarResultado(resultado.lote, resultado.mensaje);
     await cargarLotes(true);
-    await cargarDetalleLote(loteActual.value.id, true);
+    if (!contextoSolicitudDuplicadosVigente(contexto)) return;
+    await cargarDetalleLote(resultado.lote.id, true);
     if (!resultado.en_progreso) {
       inicioProcesamientoLocal.value = null;
     }
@@ -1884,12 +2075,7 @@ const reintentarFallidos = async () => {
     );
     if (!contextoSolicitudDuplicadosVigente(contexto)) return;
     inicioProcesamientoLocal.value = new Date();
-    showSuccess(
-      ["en_cola", "procesando"].includes(resultado.lote.estado)
-        ? "Reintento iniciado"
-        : "Reintento finalizado",
-      resultado.mensaje,
-    );
+    notificarResultado(resultado.lote, resultado.mensaje, true);
     await refrescarLoteDespuesAccion(loteId);
     resetearIdempotencyKeyReintentar();
   } catch (error: any) {
@@ -2366,6 +2552,8 @@ watch(
     const sigueVigente = () =>
       !componenteDesmontado && empresaActivaId.value === empresaId;
     detenerPolling(true);
+    validacionRequestId += 1;
+    validandoArchivo.value = false;
     operacionDuplicadosRequestId += 1;
     detalleLoteRequestId += 1;
     gruposLoteRequestId += 1;
@@ -3262,7 +3450,7 @@ onBeforeUnmount(() => {
             >
               <div>
                 <div class="flex flex-wrap items-center gap-3">
-                  <h2 class="text-xl font-semibold text-gray-900">
+                  <h2 class="min-w-0 break-words text-xl font-semibold text-gray-900">
                     {{ loteActual.nombre_archivo }}
                   </h2>
                   <span
@@ -3274,12 +3462,18 @@ onBeforeUnmount(() => {
                     {{ loteEstadoNombre }}
                   </span>
                 </div>
-                <p class="mt-2 text-sm text-brand-slate">
+                <p
+                  v-if="!resultadoVisible"
+                  class="mt-2 text-sm text-brand-slate"
+                >
                   {{
                     mensajeResumenLotePresentacion || "Sin novedades por ahora."
                   }}
                 </p>
-                <p class="mt-2 text-sm font-medium text-brand-teal">
+                <p
+                  v-if="!resultadoVisible"
+                  class="mt-2 text-sm font-medium text-brand-teal"
+                >
                   Siguiente acción: {{ siguienteAccionLote }}
                 </p>
                 <p class="mt-2 text-xs text-brand-slate">
@@ -3300,6 +3494,7 @@ onBeforeUnmount(() => {
                   Descargar observado
                 </BaseButton>
                 <BaseButton
+                  v-if="loteActual.estado === 'validado'"
                   :loading="procesandoLote"
                   :disabled="!puedeProcesar"
                   @click="solicitarConfirmacionEmisionLote"
@@ -3311,13 +3506,41 @@ onBeforeUnmount(() => {
             </div>
 
             <BaseAlert
+              v-if="resultadoVisible"
+              :dismissible="false"
+              :type="resultadoVisible.tipo"
+              class="mt-4"
+              role="status"
+              aria-atomic="true"
+              data-testid="resultado-lote"
+            >
+              <p class="text-lg font-semibold">
+                {{ resultadoVisible.titulo }}
+              </p>
+              <p class="mt-1 font-medium tabular-nums">
+                {{ resultadoVisible.detalle }}
+              </p>
+              <p class="mt-2">
+                {{ siguienteAccionLote }}
+              </p>
+              <BaseButton
+                v-if="loteActual.bloqueo_emision"
+                variant="secondary"
+                size="sm"
+                class="mt-3"
+                @click="cargarDetalleLote(loteActual.id, true)"
+              >
+                Actualizar lote
+              </BaseButton>
+            </BaseAlert>
+
+            <BaseAlert
               v-if="mostrarAvisoFallbackArca"
               type="warning"
               class="mt-6"
             >
-              ARCA no informó la capacidad máxima por request. FactuFlow emitió
-              este lote en modo unitario para no bloquear la operación, por lo
-              que el procesamiento pudo demorar más.
+              ARCA no informó la capacidad máxima por solicitud. FactuFlow
+              procesó los comprobantes de a uno, por lo que pudo demorar más.
               <span v-if="motivoFallbackArca">
                 Motivo técnico: {{ motivoFallbackArca }}
               </span>
@@ -3378,6 +3601,7 @@ onBeforeUnmount(() => {
             </BaseAlert>
 
             <div
+              v-if="puedeProcesar"
               :class="[
                 'mt-6 rounded-xl border p-4',
                 hayRevisionDuplicadosPendiente
@@ -3477,6 +3701,8 @@ onBeforeUnmount(() => {
             </div>
 
             <div
+              v-if="progresoLote?.estaActivo"
+              data-testid="avance-lote"
               class="mt-6 rounded-xl border border-border-subtle bg-surface-page p-4"
             >
               <div
@@ -3490,11 +3716,23 @@ onBeforeUnmount(() => {
                     {{ resumenAvanceLote }}
                   </p>
                 </div>
-                <p class="text-sm font-semibold text-primary-700">
+                <p
+                  v-if="esperandoResultado"
+                  class="text-sm font-semibold text-brand-ink"
+                >
+                  Esperando el resultado final
+                </p>
+                <p
+                  v-else
+                  class="text-sm font-semibold text-primary-700"
+                >
                   {{ formatearNumero(porcentajeProcesado) }} % procesado
                 </p>
               </div>
               <div
+                role="progressbar"
+                aria-label="Comprobantes procesados"
+                :aria-valuenow="mostrarBarraIndeterminada ? undefined : porcentajeProcesado"
                 class="mt-3 h-3 overflow-hidden rounded-full bg-border-subtle"
                 :class="{ relative: mostrarBarraIndeterminada }"
               >
@@ -3596,8 +3834,7 @@ onBeforeUnmount(() => {
                         verificación en la operación
                       </template>
                       <template v-else>
-                        {{ totalPendientesResolucion }} pendientes visibles
-                        contabilizados
+                        {{ pluralizar(totalPendientesResolucion, "pendiente visible", "pendientes visibles") }}
                       </template>
                     </p>
                     <span

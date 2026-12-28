@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.arca.config import ArcaAmbiente
+from app.arca.soap import run_soap_call
 from app.arca.utils import clean_cuit
 from app.arca.wsaa import WSAAClient
 from app.arca.wsfev1 import WSFEv1Client
@@ -130,6 +131,47 @@ class PuntosVentaArcaService:
                 "emision_tipo": str(punto.emision_tipo or "").strip(),
             }
             for punto in puntos
+        }
+
+    @staticmethod
+    async def _leer_puntos_lote(cuit: str, archivo_crt: str, archivo_key: str):
+        """Consulta exclusivamente el listado, sin una sesión de base abierta."""
+        cert, key = requerir_material_certificado(archivo_crt, archivo_key)
+        ambiente = ArcaAmbiente.PRODUCCION
+        ticket = await WSAAClient(ambiente).login(
+            cert_path=str(cert),
+            key_path=str(key),
+            cuit=clean_cuit(cuit),
+            servicio="wsfe",
+        )
+        cliente = await run_soap_call(
+            WSFEv1Client, ambiente=ambiente, ticket=ticket, cuit=clean_cuit(cuit)
+        )
+        return await cliente.fe_param_get_ptos_venta()
+
+    @classmethod
+    async def habilitados_para_lote(
+        cls, cuit: str, archivo_crt: str, archivo_key: str
+    ) -> set[int]:
+        """Señal efímera de producción. Nunca mueve revisiones ni refresca reservas."""
+        if cls._ambiente() != ArcaAmbiente.PRODUCCION:
+            raise ElegibilidadReceError("Ambiente de comprobación incorrecto.")
+        try:
+            puntos = await cls._leer_puntos_lote(cuit, archivo_crt, archivo_key)
+            remotos = cls._normalizar_puntos_remotos(puntos)
+        except Exception as exc:
+            raise ElegibilidadReceError(
+                "No se pudieron comprobar los puntos de venta con ARCA. "
+                "Volvé a validar el archivo cuando se restablezca la consulta.",
+                categoria="comprobacion_arca_no_disponible",
+                status_code=503,
+            ) from exc
+        return {
+            numero
+            for numero, punto in remotos.items()
+            if not punto["bloqueado"]
+            and not punto["fecha_baja"]
+            and cls._es_cae_compatible(str(punto["emision_tipo"]))
         }
 
     @staticmethod

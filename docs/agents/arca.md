@@ -200,6 +200,9 @@ consumidores y downgrade; no modifica el contrato externo WSFE ni A-03.
 
 ### Puntos de venta
 
+- La [validación preventiva del Excel](validacion-preventiva-lotes.md) en
+  producción consume una respuesta de solo lectura por archivo. No acredita
+  puntos, no actualiza su antigüedad ni reemplaza la comprobación al emitir.
 - **Contrato PF-19D:** `FEParamGetPtosVenta`, consultado con las credenciales del
   emisor activo, es la autoridad para descubrir puntos y clasificar las
   modalidades explícitas `CAE - …` compatibles con el flujo implementado.
