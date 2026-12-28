@@ -1,6 +1,6 @@
 # Roadmap de FactuFlow
 
-Última revisión: 22/12/2026
+Última revisión: 28/12/2026
 
 Estado: VIGENTE.
 
@@ -32,24 +32,22 @@ prioridades y horizontes distintos. Una dependencia compartida exige la
 capacidad necesaria, no terminar toda la línea relacionada. La prioridad mide
 impacto; el orden de ejecución lo fijan «Ahora» y «Después».
 
-## Ahora
+## Controles transversales
 
-El [portafolio](docs/agents/development-portfolio.md) adjudica responsables y
-aceptación. Los cortes P1 conservan sus dueños; coordinar su preparación
-común para no crear validaciones o máquinas fiscales paralelas.
-Cada integración de runtime exige auditoría verde. Las
-reparaciones fiscales preservan la comparación y recuperación aceptadas: cada unidad
-puede integrarse al cumplir su contrato y sus checks, sin esperar una reparación
-conjunta de todo el proyecto. Las capacidades nuevas esperan el cierre de los
-P1 que afectan sus consumidores.
+Cada integración de código requiere auditoría verde. El
+[portafolio](docs/agents/development-portfolio.md) define los resultados,
+dependencias y criterios de aceptación por dominio. Compartir la preparación
+fiscal y conservar la comparación y recuperación aceptadas. Cada reparación
+puede integrarse con sus propios controles. Las capacidades nuevas esperan
+el cierre de los P1 que afectan a sus consumidores.
 
 ### Seguridad de dependencias
 
-**Actualizar Pillow en cuanto haya una versión oficial corregida.** Retirar
-en el mismo cambio la [excepción temporal de CVE-2026-137940](docs/agents/security.md#excepción-temporal-de-pillow).
-Revisar antes del 22/01/2027 a las 00:00 UTC si aún no hay corrección.
-No renovar automáticamente la excepción.
-Ver el [alcance y los criterios de aceptación](docs/agents/development-portfolio.md#mantenimiento-de-dependencias).
+Revisar la [excepción temporal de Pillow](docs/agents/security.md#excepción-temporal-de-pillow)
+ante una nueva publicación, una corrección informada por el auditor o el
+22/01/2027 a las 00:00 UTC, lo que ocurra primero. Sin prórroga automática.
+Cuando haya versión oficial corregida, actualizar, retirar la excepción y
+[verificar PDF y QR](docs/agents/development-portfolio.md#mantenimiento-de-dependencias).
 
 ### Puerta de release y despliegue
 
@@ -61,32 +59,30 @@ y el [flujo de producción](docs/agents/production-workflow.md). La operación
 productiva se acredita en su plano de control; no repetir operaciones cerradas
 por un handoff anterior ni exigir completar iniciativas ajenas al rango aceptado.
 
+## Ahora
+
 ### 1. PF-02/PF-13/PF-17 — recuperación de lotes de emisión masiva
 
-**Prioridad:** P1 para la próxima versión. Los dos resultados se entregan juntos.
+**P1.** Entregar juntos el seguimiento en segundo plano y la recuperación
+desde el lote original. Resolver primero las reservas que quedan inmovilizadas.
 
-**Continuidad en producción.** Mantener los parches de recuperación en
-producción hasta que los reemplace la próxima versión. Antes de desplegar esa
-versión, integrar los parches en `main` como base del corte P1 y verificar el
-recorrido completo de recuperación.
+- Distinguir una nueva comprobación equivalente de un cambio real del punto
+  de venta. Separar una interrupción demostrable antes del envío de una
+  autorización incierta. Conservar numeración, contenido, fecha y evidencia.
+- Continuar la verificación aunque se cierre la pantalla. Al volver, mostrar
+  autorizados, rechazados, pendientes de verificación y comprobantes sin enviar,
+  con su próxima acción. Verificar nunca solicita un nuevo CAE.
+- Revisar y confirmar cada tramo habilitado con sus datos e importes exactos,
+  según el límite vigente de ARCA. Preparar aparte el remanente acreditado
+  como nunca enviado mientras continúa la verificación.
+- Probar el cambio de día entre la preparación y la solicitud de CAE. Si se
+  confirma una brecha, evaluar su corrección antes de los P2 independientes.
 
-1. **Recuperar desde el lote original.** Distinguir comprobantes autorizados,
-   rechazados, con autorización por verificar y sin enviar. Permitir preparar
-   el remanente mientras se verifica el envío anterior y confirmar la
-   reanudación segura por tramos con su numeración y el límite vigente de ARCA.
-2. **Verificar en segundo plano.** Guardar los CAE por grupos de comprobantes
-   y recuperar el avance al volver al lote, incluso después de una desconexión.
-   Conservar el motivo original y el rango afectado en el historial de soporte.
+Ver [alcance, dependencias y aceptación](docs/agents/development-portfolio.md#recuperación-de-lotes-de-emisión-masiva).
 
-**Criterio de aceptación.** Una persona administrativa puede entender qué pasó,
-qué comprobantes están afectados, qué está haciendo FactuFlow y cómo retomar el
-trabajo desde el lote. La pantalla indica la acción disponible o explica qué se
-está verificando mientras corresponde esperar. Consultar el
-[alcance y la aceptación](docs/agents/development-portfolio.md#recuperación-de-lotes-de-emisión-masiva).
+### Ajustes independientes de carga masiva
 
-### Ajustes de carga masiva para la próxima versión
-
-Estos dos ajustes P2 se planifican por separado del P1 de recuperación.
+Los dos ajustes P2 se pueden entregar por separado y no condicionan el P1.
 
 - **PF-13/PF-17 — vencimiento desde Excel.** Permitir guardar el perfil y
   calcular el vencimiento el mismo día o sumando días a la fecha de emisión
@@ -118,85 +114,59 @@ previa de APOC. Ver el [diseño de diagnóstico y recuperación](docs/agents/pf-
 
 ### 1. PF-13/PF-17 — plazo fiscal de emisión y recuperación del remanente
 
-**Prioridad:** P1. Mostrar el plazo en hora argentina y el estado de la cola
-antes de confirmar. Revalidar el plazo antes de solicitar CAE. Si vence,
-preparar solo las filas nunca enviadas con una nueva fecha confirmada, conservar
-el período de servicio y registrar el vínculo de origen. Depende del corte P1
-de recuperación del lote original.
+**P1.** Mostrar el plazo en hora argentina y el estado de la cola antes de
+confirmar. Revalidar junto al envío. Si vence, permitir una fecha explícita
+nueva solo para lo acreditado como nunca enviado, con período de servicio y
+vínculo de origen. Esta preparación depende de la
+[clasificación del lote original](docs/agents/development-portfolio.md#recuperación-de-lotes-de-emisión-masiva).
 
 ### 2. PF-18/PF-09 — padrón de clientes y alta de emisores
 
-**Prioridad:** P2 fiscal y administrativa. Consultar ARCA para completar datos
-por CUIT y detectar cambios de régimen; conservar fuente y fecha de verificación.
-En Excel, ofrecer completar razón social/nombre y condición registral desde
-CUIT como opción explícita por archivo, desactivada por defecto; conservar los
-datos aceptados para reportes y PDFs. No consultar cada Excel automáticamente
-ni prometer obtener CUIT desde cualquier documento.
-Anticipar y agrupar consultas, reutilizar caché y renovar fuera del tramo de CAE.
-Mantener alternativas manual/PDF y resolver credenciales del primer emisor;
-no convertir ausencia de respuesta en CF ni alterar solicitudes congeladas.
-Depende de la capacidad WSAA necesaria, receptor P1 y preparación común.
-Política de actualización, límites y aceptación en el
-[diseño de padrón](docs/agents/pf-18-09-padron-clientes-emisores-design.md).
+**P2 fiscal y administrativa.** Con WSAA coordinado y preparación común,
+consultar por CUIT y conservar fuente, fecha y datos aceptados. Agrupar y
+renovar antes de emitir. En Excel, completar nombre y condición solo a pedido
+por archivo. Preservar el alta inicial manual, la opción PDF y las solicitudes
+congeladas. Una consulta fallida no acredita consumidor final. Ver
+[alcance y aceptación](docs/agents/pf-18-09-padron-clientes-emisores-design.md).
 
 ## Más adelante
 
-Estas líneas están aceptadas, pero no deben desplazar problemas fiscales u
-operativos confirmados:
+El [portafolio](docs/agents/development-portfolio.md) detalla las dependencias
+y la aceptación de estas líneas sin compromiso inmediato.
 
-- **Adopción gradual de mypy.** Empezar con un módulo pequeño del backend
-  que procese datos externos y revisar los casos en que pueda faltar un valor.
-  Confirmar los problemas con pruebas específicas. Ampliar el análisis por
-  módulo según los defectos detectados y el esfuerzo de revisión. Evaluar
-  un informe optativo en CI solo si los resultados son reproducibles y útiles.
-  Ver la [guía de análisis manual](docs/agents/testing.md#análisis-de-tipos-del-backend).
-
+- **Análisis de tipos.** Probar [mypy](docs/agents/testing.md#análisis-de-tipos-del-backend)
+  en un módulo de entradas externas. Evaluar su ampliación y un informe
+  opcional en CI según defectos reproducibles y esfuerzo de revisión.
 - **Migraciones mayores ordinarias.** En la revisión trimestral evaluar
   qrcode 8, Pinia 4 y Vue Router 5 por separado. Priorizar
   compatibilidad y soporte, y adelantar cualquier corrección de seguridad.
   Consultar el [inventario y las pruebas por dependencia](docs/agents/development-portfolio.md#mantenimiento-de-dependencias).
 
-- **PF-12/PF-14 — «Olvidé mi contraseña», sin prioridad asignada:** considerar
-  recuperación autónoma mediante un canal verificado y una prueba de identidad
-  de un solo uso. Conservar cuentas, permisos y datos, y la recuperación asistida
-  por el administrador o responsable de la instalación. Canal, configuración y
-  diseño pendientes; sin compromiso de implementación ni inclusión en el corte
-  actual. Inventario relacionado en el [portafolio](docs/agents/development-portfolio.md).
-- **PF-05, P2 fiscal:** reconstrucción histórica externa opcional, reanudable y
-  con procedencia desde ARCA, después del snapshot PF-04. No es requisito para
-  emitir ni para reconciliar intentos locales. Alcance en el portafolio.
-- **PF-04/PF-17 — atribución del ranking, P2 administrativa:** evitar agrupar
-  receptores sin identificar bajo el nombre de una persona. Separar ese agregado
-  del ranking individual y distinguir tipo y número de documento en los
-  identificados, conservando moneda, importes e historia. No adelanta «Ahora» ni
-  «Después»; alcance y aceptación en el [portafolio](docs/agents/development-portfolio.md#pf-04pf-05).
+- **PF-12/PF-14 — «Olvidé mi contraseña», sin prioridad asignada.** Evaluar
+  un canal verificado y una prueba de identidad de un solo uso. Preservar la
+  recuperación asistida, las cuentas, los permisos y los datos.
+- **PF-05, P2 fiscal.** Reconstrucción histórica externa opcional desde ARCA,
+  reanudable y con procedencia y cobertura explícitas. Independiente de emitir
+  y reconciliar intentos locales. Ver [alcance](docs/agents/development-portfolio.md#pf-04pf-05).
+- **PF-04/PF-17 — ranking, P2.** Separar ventas sin receptor identificable
+  de la [atribución individual](docs/agents/development-portfolio.md#pf-04pf-05)
+  por tipo y número de documento. Preservar moneda, importes e historia.
 - **PF-03/PF-04/PF-13, P2 fiscal:** separar tasa cero, exento, no gravado y
   tributos, y ampliar alícuotas con soporte completo hasta PDF/informes.
   Preservar interpretación histórica y consumir el
   [dominio común de importes](docs/agents/pf-03-04-importes-previsualizacion-design.md).
-- **PF-10:** exportaciones, resguardo confirmado y liberación segura de
-  almacenamiento. **P2**; depende de preservación histórica PF-04 y recuperación
-  PF-11. Alcance en el [portafolio](docs/agents/development-portfolio.md).
-- **PF-13 — plantillas contables e importación fiscal, P2.** Configurar tipo
-  y letra fijos o por fila. Distinguir documento y condición IVA, aceptar
-  alias inequívocos y anticipar los requisitos de A y de las notas. Mostrar
-  neto, IVA, total y origen de cada dato sin exigir códigos técnicos. El
-  [constructor](docs/agents/pf-13-plantillas-contables-design.md) reutiliza la
-  preparación fiscal común, la regla de receptor y el padrón opcional. Conserva
-  PF-01/PF-03, aislamiento por emisor y coordinación con PF-14/PF-17.
-- **PF-13 — alícuotas por fila, análisis para la próxima versión:** evaluar
-  cuándo conviene declarar «IVA %» en una columna y cuándo conservar un valor
-  fijo en la plantilla, usando las tasas ya soportadas (0 %, 10,5 %, 21 % y
-  27 %). Revisar la claridad del constructor y la validación de neto, IVA y
-  total, sin ampliar tasas ni reinterpretar lotes históricos. Sin prioridad de
-  implementación asignada; no cambia las configuraciones actuales ni forma
-  parte de v0.3.8. Alcance en el
-  [portafolio](docs/agents/development-portfolio.md#trabajo-agrupado-por-línea).
-- **PF-13 — procesos largos y eficiencia, P2:** límites de recursos y tareas
-  reanudables generales, conservando invariantes fiscales. El reintento de lotes
-  parciales, su progreso y la recuperación de reservas terminales están cubiertos
-  por el [contrato del parche cerrado](docs/agents/pf-13-17-reintentos-seguros-parche.md). Alcance restante en el
-  [portafolio](docs/agents/development-portfolio.md).
+- **PF-10, P2.** Revisar exportaciones interrumpidas o abandonadas, propiedad
+  de archivos y liberación efectiva de espacio sin perder evidencia PF-04/PF-11.
+  Ver [almacenamiento](docs/agents/development-portfolio.md#pf-10pf-13pf-16pf-17pf-18).
+- **PF-13 — [plantillas contables](docs/agents/pf-13-plantillas-contables-design.md), P2.**
+  Interpretar tipo y letra por fila o fijos, documento y condición IVA.
+  Guiar la adaptación de formatos anteriores. Mostrar origen de los datos,
+  neto, IVA, total y requisitos de facturas y notas con la preparación común.
+- **PF-13 — análisis de alícuotas por fila.** Comparar la claridad de «IVA %»
+  por columna y valor fijo con las tasas admitidas, verificando neto, IVA y
+  total. [Análisis sin prioridad de implementación](docs/agents/development-portfolio.md#trabajo-agrupado-por-línea).
+- **PF-13 — procesos largos, P2.** Medir y acotar recursos en tareas
+  reanudables sin alterar las garantías de [reintentos](docs/agents/pf-13-17-reintentos-seguros-parche.md).
 - **PF-13/PF-15/PF-17 — cierre por fila y rendimiento, P2.** Extender el
   [seguimiento interno](docs/agents/development-portfolio.md#recuperación-de-lotes-de-emisión-masiva)
   a cada fila resuelta, identificar borradores sustituidos y medir por etapa
@@ -210,11 +180,8 @@ operativos confirmados:
   por separado, sin inferir consumidor final por falta de documento. Si la
   historia no acredita el tipo, usar «Sin documento informado».
   Alcance en el [portafolio](docs/agents/development-portfolio.md#trabajo-agrupado-por-línea).
-- **PF-17 — períodos rápidos, P3:** facilitar el Reporte de ventas con
-  «Mes actual», «Mes anterior» y selección
-  personalizada, completando Desde/Hasta y mostrando el rango calendario.
-  Alcance y aceptación en el
-  [diseño de períodos rápidos](docs/agents/pf-17-reportes-periodos-design.md).
+- **PF-17 — [períodos de ventas](docs/agents/pf-17-reportes-periodos-design.md), P3.**
+  Mostrar el rango calendario de mes actual, anterior o personalizado.
 - **PF-17/PF-15 — actividad de lotes, P2:** mostrar en cada lote el nombre del
   usuario de la última emisión confirmada y desplegar la actividad histórica al
   seleccionarlo, conservando la vista compacta. Ubicación, atribución y aceptación en el
@@ -224,73 +191,44 @@ operativos confirmados:
   el tipo de comprobante del perfil y el origen de los datos del receptor y
   las fechas. El [diseño de emisión masiva](docs/agents/pf-17-lotes-ui-design.md)
   coordina PF-13, PF-15 y PF-10 y requiere revisión local con el usuario.
-- **PF-18/PF-17 — dashboard mensual, P2:** mostrar cantidad y total en pesos del
-  mes actual y anterior según fecha del comprobante, con mes/año y alcance
-  explícitos; descontar notas de crédito del importe. El último comprobante
-  debe reflejar la emisión más
-  reciente e incluir fecha del comprobante y fecha/hora de emisión acreditada.
-  Complementa la prevención de duplicados PF-13, con UX PF-17 y trazabilidad
-  PF-15. Contrato, límites históricos y aceptación en el
-  [diseño de resumen mensual](docs/agents/pf-18-dashboard-mensual-design.md).
-- **PF-18/PF-17 — estado del certificado, P3:** «Válido» debe mostrar un
-  tilde de éxito; ícono y color deben acompañar cada estado, sin advertencia
-  fija para un certificado válido. Es independiente de los nuevos agregados
-  mensuales; comparte el [diseño del dashboard](docs/agents/pf-18-dashboard-mensual-design.md).
+- **PF-18/PF-17 — tablero, P2.** Distinguir una consulta fallida de cero
+  emisiones o ausencia de certificado. Mostrar cantidad y total en pesos del
+  mes actual y anterior por fecha fiscal, descontando las notas de crédito del
+  importe. Acreditar la última emisión por su instante y mostrar ambas fechas.
+  Ver [cálculo, cobertura y estados](docs/agents/pf-18-dashboard-mensual-design.md).
+- **PF-18/PF-17 — ícono del certificado, P3.** Mostrar un tilde para «Válido»
+  y señales coherentes en los demás estados. Es independiente del resumen mensual.
 - **PF-11/PF-15 — automatización de backups, P2:** cifrado, retención, alertas y
   recuperación ensayada hacia un VPS nuevo, después de definir la evidencia
   recuperable del corte operativo. El [diseño de recuperación](docs/agents/pf-11-15-recuperacion-trazabilidad-design.md)
   delimita su alcance; la instalación se documenta en el plano de control.
-- **PF-16/PF-17 — calidad y uso administrativo, P2/P3:** cobertura dirigida por
-  riesgo y portabilidad de herramientas; accesibilidad, conectividad visible y
-  ayudas contextuales. Los cortes se priorizan por riesgo concreto en el
-  [portafolio](docs/agents/development-portfolio.md), sin refactor global.
-  En Clientes, evitar avisos falsos de error al combinar búsqueda y cambio de
-  emisor; en Clientes y Comprobantes, distinguir listas vacías de filtros sin
-  coincidencias y facilitar limpiar los filtros (**PF-17, P3, Más adelante**).
-  Ambos conservan el aislamiento por emisor y el orden vigente.
-  Comprobar localmente la previsualización PDF y ofrecer una alternativa clara
-  si el navegador bloquea la ventana (**P3**, elevable ante bloqueo operativo
-  comprobado); no atribuirle una causa sin reproducirla.
-  Después del primer release de prevención de duplicados, completar la
-  verificación adicional de zoom real al 200 % y lector de pantalla del diálogo,
-  junto con ajustes visuales menores que no bloqueen la operación (**P3**).
-  Aclarar también el resumen y la atribución visibles cuando una coincidencia
-  corresponde a una emisión todavía en curso, conservando su bloqueo.
-  Unificar el estado informado de esos avisos bloqueados y limitar las
-  advertencias de filas a los grupos realmente afectados, sin modificar la
-  evidencia ni las restricciones de emisión del control de duplicados.
-  Este seguimiento no retrasa el control fiscal; cualquier defecto que impida
-  revisar, cancelar o confirmar conscientemente conserva prioridad de bloqueo.
-- **PF-18 — distribución e integraciones, P3:** soporte, correo e integraciones;
-  instalación simplificada y demo controlada para terceros tras
-  estabilizar operación y cumplir la puerta de calidad PF-16. Preservar
-  almacenamiento seguro PF-10 y consumir el
-  [contrato de descarga ZIP y selección múltiple](docs/agents/pf-18-17-descargas-pdf-design.md),
-  sin crear otro pendiente equivalente aquí. Un acceso
-  específico desde Lotes queda fuera de ese corte. Alcance restante en el
-  [portafolio](docs/agents/development-portfolio.md).
-- **PF-18 — operación asistida mediante MCP, horizonte futuro:** permitir que
-  un agente consulte, revise un Excel y prepare facturas o lotes sobre los mismos
-  casos de uso de la web. La emisión conserva autorización humana verificable
-  sobre los datos exactos, permisos por emisor, idempotencia y reconciliación.
-  La [dirección de arquitectura](docs/agents/architecture-direction.md) orienta
-  las piezas previas; sin calendario ni plan de implementación detallado y tras
-  estabilizar el núcleo. No introduce otro motor fiscal ni administración ajena
-  a la facturación.
-- **PF-17 — consulta opcional de numeración, P3:** dentro del editor de punto de
-  venta y bajo demanda, consultar el
-  último comprobante autorizado y el próximo número mediante
-  `FECompUltimoAutorizado`. No será columna permanente ni requisito para emitir.
-  Preserva PF-02/PF-19; delimitar el corte en el
-  [portafolio](docs/agents/development-portfolio.md).
+- **PF-16/PF-17, P2/P3.** Calidad por riesgo, portabilidad, accesibilidad,
+  conectividad visible y ayudas contextuales. Delimitar cada resultado en el
+  [portafolio](docs/agents/development-portfolio.md#pf-10pf-13pf-16pf-17pf-18).
+  - **P3.** Evitar errores falsos al cambiar de emisor durante una búsqueda en
+    Clientes. Distinguir listas vacías de filtros sin coincidencias y facilitar
+    su limpieza en Clientes y Comprobantes, conservando aislamiento y orden.
+  - **P3.** Reproducir la apertura del PDF y ofrecer descarga si la ventana
+    falla. Elevar la prioridad ante bloqueo operativo acreditado.
+  - **P3.** Verificar duplicados con zoom real al 200 % y lector de pantalla.
+    Unificar estado, autoría y avisos por grupo afectado, preservando evidencia
+    y bloqueos. Impedir una revisión o decisión consciente es bloqueante.
+- **PF-18 — distribución e integraciones, P3.** Simplificar instalación y
+  preparar una demo sintética tras estabilizar la operación y cumplir PF-16.
+  Acotar soporte, correo e integraciones a tareas de facturación por emisor.
+  Preservar PF-10 y reutilizar [descargas y ZIP](docs/agents/pf-18-17-descargas-pdf-design.md).
+  El acceso desde Lotes requiere un alcance propio.
+- **PF-18 — [operación asistida mediante MCP](docs/agents/architecture-direction.md).**
+  Tras estabilizar el núcleo, evaluar consulta, revisión y preparación desde
+  los casos de uso de la web. Toda emisión conserva autorización humana
+  verificable del contenido exacto, permisos por emisor, idempotencia y
+  reconciliación. Sin calendario de implementación.
+- **PF-17 — numeración, P3.** Ofrecer desde el editor del punto de venta la
+  consulta existente de último y próximo número por tipo. Informativa y a
+  pedido, sin reservar ni condicionar la emisión. Preservar PF-02/PF-19.
 
-El detalle, dependencias y adjudicación de estos temas viven en el
-[`portafolio de desarrollo`](docs/agents/development-portfolio.md).
-
-Los cortes completados, releases y su evidencia se consultan en
-[`CHANGELOG.md`](CHANGELOG.md) y
-[`docs/project/releases/`](docs/project/releases/README.md). El estado
-desplegado no se infiere desde este repositorio.
+La [historia de versiones](docs/project/releases/README.md) no acredita
+el estado de una instalación.
 
 ## Gobierno del roadmap
 

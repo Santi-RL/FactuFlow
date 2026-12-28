@@ -16,7 +16,7 @@ deben necesitar conocimientos de informática para interpretar la pantalla.
 
 PF-17 es dueño de esta distribución, claridad y accesibilidad. Prioridad P2 de
 usabilidad operativa, horizonte «Más adelante», excepto el corte de ancho
-completo desde «Validar archivo», solicitado para la próxima versión en el roadmap.
+completo desde «Validar archivo», independiente según el [roadmap](../../ROADMAP.md).
 La dirección está aceptada; medidas, disposición responsive y textos finales
 se validarán con el usuario en una versión local de la aplicación antes de
 subir la implementación al repositorio remoto. No se requiere Figma.

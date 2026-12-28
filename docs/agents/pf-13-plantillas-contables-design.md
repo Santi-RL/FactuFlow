@@ -22,7 +22,7 @@ constructor paralelo ni se retoma el rediseño de lotes cerrado en
 adelante» y P2 para esta ampliación del constructor. La
 [fidelidad del receptor](pf-13-receptores-importacion-design.md) ya aporta
 la regla compartida. El [vencimiento desde Excel](#vencimiento-desde-excel)
-tiene alcance propio para la próxima versión y puede resolverse con el
+tiene alcance propio y puede resolverse con el
 constructor actual.
 
 La evolución posterior de la pantalla de carga se coordina con el
@@ -201,7 +201,7 @@ contrato anterior. La ampliación de columnas se muestra en la plantilla generad
 
 ### Vencimiento desde Excel
 
-**P2 operativa para la próxima versión.** Hoy el perfil exige una fecha de
+**P2 operativa independiente.** Hoy el perfil exige una fecha de
 emisión personalizada para calcular vencimientos relativos. Permitir guardar
 «Mismo día de emisión» o «Fecha de emisión + días» cuando la fecha de emisión
 proviene del archivo, sin exigir una fecha fija ni una columna adicional de
@@ -220,7 +220,7 @@ antes de implementar.
 | Guardar y volver a abrir ambos modos, con y sin archivo | Se conserva la política. Solo se muestran fechas resueltas cuando existe una base válida. |
 | Emisiones del 30/05/2026 y 31/05/2026 | Con cero días se mantienen las fechas. Al sumar cuatro días resultan 03/06/2026 y 04/06/2026, respectivamente. |
 | Cambio de año y año bisiesto | Un día después de 31/12/2026 y 28/02/2028 se obtiene 01/01/2027 y 29/02/2028, respectivamente. |
-| Emisión ausente o imposible, días negativos o no enteros | Indicar el dato que falta o debe corregirse, sin reemplazarlo por otra fecha ni preparar una solicitud inválida. |
+| Emisión ausente o imposible, días negativos, booleanos o fraccionarios | Indicar el dato que falta o debe corregirse, sin reemplazarlo por otra fecha ni preparar una solicitud inválida. |
 
 ### Fechas relativas y ajustes del perfil
 

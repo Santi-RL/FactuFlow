@@ -2,10 +2,12 @@
 
 Fecha: 03/10/2026.
 
-Última revisión: 26/11/2026.
+Última revisión: 28/12/2026.
 
 Estado: comparación legacy P1 y recuperación moderna individual P2 implementadas.
-La [recuperación moderna de lotes](#recuperación-moderna-de-lotes) se implementa con cierre por comprobante y selección original verificable.
+El [cierre por comprobante](#recuperación-moderna-de-lotes) y la partición
+de la selección están implementados. El [P1 de recuperación](development-portfolio.md#recuperación-de-lotes-de-emisión-masiva)
+completa el recorrido desde el lote, incluida la verificación en segundo plano.
 
 ## Evidencia y cortes
 
@@ -23,7 +25,7 @@ Evidencia, alcance y reproducción en la
 |---|---|---|
 | Comparación y recuperación legacy | P1 fiscal, cerrado | Evitar reconstruir o vincular como coincidente una respuesta fiscal diferente |
 | Snapshot y recuperación individual | P2 fiscal con PF-04, implementado | Evidencia previa y recuperación de facturas y notas individuales |
-| Recuperación moderna de grupos | P2 fiscal con PF-04, pendiente | Cierre consistente de grupos y filas ante autorizaciones parciales |
+| Recuperación moderna de grupos | P2 fiscal con PF-04, implementado | Cierre consistente de grupos y filas ante autorizaciones parciales |
 
 ## Invariantes y fuente de comparación
 
@@ -500,10 +502,9 @@ su propio tratamiento. La fecha y el punto de venta siguen siendo explícitos.
 
 ### Evidencia para distinguir un grupo sin enviar
 
-Hoy el cierre por incertidumbre inmoviliza el sublote alcanzado y el remanente.
-El conjunto de grupos procesados se calcula en memoria. Tras reiniciar, el
-estado del grupo, el orden del Excel, la ausencia aislada de un intento y
-«no encontrado» en ARCA son insuficientes para acreditar D.
+El cierre por incertidumbre inmoviliza el sublote alcanzado y el remanente.
+Tras reiniciar, el estado del grupo, el orden del Excel, la ausencia aislada
+de un intento y «no encontrado» en ARCA son insuficientes para acreditar D.
 
 Para interrupciones nuevas, registrar en el mismo commit de inmovilización el
 ID de operación, la huella de la selección confirmada y la pertenencia de sus

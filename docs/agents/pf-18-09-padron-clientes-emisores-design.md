@@ -4,7 +4,8 @@ Fecha: 03/10/2026.
 Última revisión: 09/10/2026.
 
 Estado: alcance aceptado para planificación; implementación pendiente. P2 fiscal
-y administrativa, Después 3, tras la capacidad WSAA necesaria. ARCA es la fuente
+y administrativa, tras la capacidad WSAA necesaria. El [roadmap](../../ROADMAP.md)
+fija el orden. ARCA es la fuente
 autoritativa de la situación registral conocida; la caché conserva una observación
 fechada, no una garantía de vigencia instantánea.
 

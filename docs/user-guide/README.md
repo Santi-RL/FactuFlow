@@ -623,11 +623,12 @@ excepcionales con la revisión normal del lote:
   Podés abrir un comprobante recuperado aunque queden otros pendientes. Elegí
   **Continuar verificación** para consultar el siguiente bloque. Si ARCA todavía
   no confirma el resultado, volvé más tarde al mismo lote.
-  **Sin enviar** identifica comprobantes que quedaron fuera del envío. Al
-  terminar la verificación podés seleccionarlos y confirmar la fecha fiscal
-  para un nuevo reintento.
-- `Reintentar fallidos`: procesa en segundo plano los fallidos seleccionados. La
-  pantalla muestra una confirmación de fecha fiscal y punto de venta; si esos
+  **Sin enviar** identifica comprobantes que quedaron fuera del envío.
+  Verificá primero los pendientes y revisá qué acción habilita el lote.
+- **Reintentar fallidos** abarca todos los comprobantes fallidos habilitados
+  del lote, incluso los de otras páginas. Si querés reintentar solo algunos,
+  cancelá antes de confirmar. El procesamiento continúa en segundo plano.
+  La pantalla muestra la fecha fiscal y el punto de venta. Si esos
   datos no son correctos, cancela y revisa el lote. No se habilita para lotes en
   `Requiere reconciliación`. Si ARCA registra actividad externa legítima,
   FactuFlow usa el siguiente número global y vuelve a verificarlo antes del
