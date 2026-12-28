@@ -259,6 +259,7 @@ export interface VerificacionLote {
 }
 
 export interface LoteComprobanteResumen extends LoteComprobante {
+  bloqueo_emision?: string | null;
   verificacion?: VerificacionLote | null;
   confirmacion_fecha_fiscal: string;
   mensaje_confirmacion_fecha_fiscal: string;

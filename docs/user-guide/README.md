@@ -478,8 +478,17 @@ La pantalla muestra un checklist de validación con emisor activo, archivo y
 plantilla/formato, punto de venta, concepto ARCA, descripción facturada y fechas
 fiscales. Usalo para ver qué falta antes de validar el lote.
 
-Después de validar, el lote activo muestra primero los totales listos para
-emitir, el avance y la siguiente acción recomendada según el estado. El resumen
+Al validar el Excel en producción, FactuFlow comprueba con ARCA los puntos de
+venta elegidos. Si alguno no está habilitado para emitir, revisá el archivo
+observado y corregí la selección. Si no se pudo consultar a ARCA, volvé a
+validar cuando se restablezca el servicio.
+
+Si otra emisión del mismo punto de venta y tipo de comprobante sigue en curso
+o pendiente de verificación, primero revisá esa emisión. Una vez resuelta,
+usá `Actualizar lote`. No hace falta volver a cargar el Excel.
+
+Cuando el lote está listo para emitir, se muestran los totales para revisar
+antes de la confirmación. El resumen
 operativo completo y el detalle de comprobantes quedan disponibles en secciones
 plegables para auditoría, soporte o revisión puntual. Las acciones
 excepcionales quedan agrupadas en `Resolver pendientes`; abrí ese modo solo
@@ -670,8 +679,10 @@ Cuando presionas `Emitir comprobantes válidos`, el lote queda en seguimiento y
 la pantalla muestra una barra de avance real. La barra informa comprobantes
 procesados, emitidos, fallidos, pendientes, tiempo transcurrido y tiempo
 estimado restante. Si el lote todavía está `En cola`, el avance se muestra como
-estimación hasta que el worker empieza a procesar. Revisa el resumen final antes
-de volver a intentar. El sistema bloquea una segunda ejecución del mismo lote si
+estimación hasta que empieza el procesamiento. Al finalizar, la barra da
+lugar al resultado. Si ves «Emisión sin confirmar», abrí `Resolver pendientes
+del lote` y usá `Verificar estado` cuando esté disponible. No vuelvas a emitir
+mientras haya resultados inciertos. El sistema bloquea una segunda ejecución del mismo lote si
 ya está procesando o si ya fue procesado.
 
 El seguimiento consulta solo el estado y los contadores necesarios: no vuelve a

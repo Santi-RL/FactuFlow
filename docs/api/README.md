@@ -846,6 +846,15 @@ GET /api/lotes-comprobantes/{lote_id}/plan-reanudacion
 POST /api/lotes-comprobantes/{lote_id}/reanudar-numeracion-reservada
 ```
 
+En producción, `POST /api/lotes-comprobantes/validar` consulta los puntos
+de venta en ARCA sin sincronizar. Un listado no disponible o inconsistente
+devuelve `503` con categoría `comprobacion_arca_no_disponible` sin registrar
+el archivo. Un punto inhabilitado deja observaciones y el lote en
+`con_errores`. Si hay un intento bloqueante en la misma serie, el archivo
+puede quedar `validado` con `puede_emitirse=false`. El resumen devuelve
+`bloqueo_emision` con el motivo vigente o `null` y lo calcula en cada lectura
+sin solicitar CAE ni resolver intentos. No se agrega al seguimiento periódico.
+
 El flujo correcto es validar primero el Excel y procesar solo cuando el usuario
 confirma. Lotes grandes pueden quedar en cola y continuar por worker. La UI usa
 `POST /api/lotes-comprobantes/{lote_id}/procesar?background=true` también para

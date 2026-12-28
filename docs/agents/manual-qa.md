@@ -271,6 +271,15 @@ Con Excel sintético y dobles sin salida CAE:
 
 ### Lotes y worker
 
+- Con servicios simulados, validar un Excel de varios puntos. Un punto
+  bloqueado debe impedir la emisión y figurar en las observaciones. Ante un
+  timeout, comprobar que la validación se puede repetir sin duplicar el lote.
+- Con numeración reservada, validar otro Excel de la misma serie. Verificar que
+  el aviso desaparece al actualizar tras resolver la emisión anterior y que el
+  plan, los números y la revisión originales se conservaron.
+- Comparar en pantalla angosta y de escritorio un fallo total, un resultado
+  parcial, un éxito y un resultado incierto. Solo la cola y el procesamiento
+  muestran avance. Verificar que la acción de consulta nunca solicita CAE.
 - lote completamente válido;
 - observaciones previas sin emisión;
 - error parcial y reintento seguro;

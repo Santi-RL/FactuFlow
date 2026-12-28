@@ -255,6 +255,7 @@ class VerificacionLote(BaseModel):
 class LoteComprobanteResumenResponse(LoteComprobanteResponse):
     """Resumen operativo liviano para abrir lotes grandes."""
 
+    bloqueo_emision: str | None = None
     verificacion: VerificacionLote | None = None
     confirmacion_fecha_fiscal: str = ""
     mensaje_confirmacion_fecha_fiscal: str = ""

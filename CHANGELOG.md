@@ -18,11 +18,19 @@ Reglas vigentes desde 2026-05-22:
 
 ## [Unreleased]
 
+- La validación de Excel en producción comprueba los puntos de venta en ARCA
+  sin sincronizarlos. Una emisión pendiente en la misma serie impide usar
+  «Emitir» hasta que se resuelva y se actualice el lote.
+- La barra de avance solo aparece durante el procesamiento o la espera en
+  cola. Al terminar se distinguen los comprobantes emitidos, fallidos y
+  pendientes de verificación.
 - Mypy pasa a ser una herramienta opcional de análisis del backend. La
   instalación habitual de desarrollo y la CI dejan de instalarlo.
 - Las pruebas del frontend usan jsdom 31.3.0.
 - Las pruebas del backend usan pytest 9.2.0 y pytest-asyncio 1.5.0.
-- Se actualizaron Zeep a 5.0.0, pypdf a 7.4.2, Axios a 1.21.0,
+- Se actualizó Axios a 1.22.0 para corregir CVE-2026-144616 en la
+  construcción de las URL de las solicitudes del frontend.
+- Se actualizaron Zeep a 5.0.0, pypdf a 7.4.2,
   `parse5` a 8.1.1 y `postcss-selector-parser` a 7.2.1 por seguridad.
   La auditoría de Python mantiene visible CVE-2026-137940 en Pillow 13.0.0
   con una [excepción temporal](docs/agents/security.md#excepción-temporal-de-pillow).

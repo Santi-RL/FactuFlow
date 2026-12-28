@@ -2,6 +2,12 @@
 
 Última actualización: 13/11/2026
 
+## Consulta de puntos al validar un lote
+
+El alta en producción usa `FEParamGetPtosVenta` sin aplicar la sincronización
+persistente. Preserva la revisión ligada a cualquier reserva preexistente.
+Ver [validación preventiva](../agents/validacion-preventiva-lotes.md).
+
 ## Preparación individual de notas
 
 El formulario común admite NC/ND A/B/C con un original local o externo

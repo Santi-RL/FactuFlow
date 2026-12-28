@@ -4755,6 +4755,23 @@ def _configurar_ambiente_rece_productivo(monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 @pytest.fixture(autouse=True)
+def puntos_arca_lote(monkeypatch: pytest.MonkeyPatch):
+    """El alta usa el normalizador real sobre un listado WSFE sintético."""
+    puntos = [
+        SimpleNamespace(
+            numero=n, emision_tipo="CAE - RECE", bloqueado="N", fecha_baja=None
+        )
+        for n in (1, 2, 5, 10, 13)
+    ]
+
+    async def leer(cuit, crt, key):
+        return puntos
+
+    monkeypatch.setattr(PuntosVentaArcaService, "_leer_puntos_lote", staticmethod(leer))
+    return puntos
+
+
+@pytest.fixture(autouse=True)
 def _desactivar_batch_arca_por_defecto(monkeypatch: pytest.MonkeyPatch):
     """Evita consultas WSAA/WSFE reales en tests que no prueban batching ARCA."""
     monkeypatch.setattr(settings, "arca_fecaesolicitar_batch_enabled", False)
@@ -5623,7 +5640,7 @@ async def test_reintentar_solo_y_de_lote_autorizado_parcial_alcanza_cae(
 ) -> None:
     """X autorizado/Y rechazado permite solicitar únicamente el retry de Y."""
 
-    test_certificado.ambiente = settings.arca_env
+    assert test_certificado.ambiente == settings.arca_env
     monkeypatch.setattr(settings, "arca_fecaesolicitar_batch_enabled", True)
 
     class FakeWSFEClient:
@@ -5810,7 +5827,7 @@ async def test_guarda_retry_rechaza_grupo_que_deja_estado_reintentando(
 ) -> None:
     """La membresía final bloquea un grupo autorizado antes de solicitar CAE."""
 
-    test_certificado.ambiente = settings.arca_env
+    assert test_certificado.ambiente == settings.arca_env
 
     class FakeWSFEClient:
         solicitudes_fecae = 0
@@ -6561,6 +6578,190 @@ def test_pf03b_resumen_no_totaliza_snapshot_invalido(invalidez):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("defecto", ["bloqueado", "baja", "ausente", "modalidad"])
+async def test_validar_consulta_una_vez_sin_modificar_el_punto(
+    client,
+    auth_headers,
+    db_session,
+    test_empresa,
+    test_punto_venta,
+    test_certificado,
+    monkeypatch,
+    puntos_arca_lote,
+    defecto,
+):
+    punto = puntos_arca_lote[0]
+    if defecto == "bloqueado":
+        punto.bloqueado = "S"
+    elif defecto == "baja":
+        punto.fecha_baja = "20260728"
+    elif defecto == "ausente":
+        puntos_arca_lote.pop(0)
+    else:
+        punto.emision_tipo = "CAEA"
+    llamadas = []
+    esperado = (
+        test_empresa.cuit,
+        test_certificado.archivo_crt,
+        test_certificado.archivo_key,
+    )
+    marca = test_punto_venta.ultima_comprobacion_arca_en
+    revisiones = select(func.count(PuntoVentaElegibilidadReceRevision.id))
+    antes = await db_session.scalar(revisiones)
+
+    async def leer(*args):
+        llamadas.append((args, db_session.in_transaction()))
+        return puntos_arca_lote
+
+    monkeypatch.setattr(PuntosVentaArcaService, "_leer_puntos_lote", staticmethod(leer))
+    response = await client.post(
+        "/api/lotes-comprobantes/validar",
+        headers=auth_headers,
+        data=_opciones_fechas(punto_venta_modo="fijo", punto_venta_numero=1),
+        files={
+            "archivo": (
+                "puntos.xlsx",
+                _build_lote_excel_multi_grupo(test_empresa.cuit, 14),
+            )
+        },
+    )
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert llamadas == [(esperado, False)]
+    assert data["puede_emitirse"] is False
+    assert data["lote"]["estado"] == "con_errores"
+    assert data["lote"]["grupos_con_error"] == 14
+    grupos = list(await db_session.scalars(select(LoteComprobanteGrupo)))
+    assert len(grupos) == 14
+    assert all(
+        g.payload_json is None and "punto de venta 1" in g.mensajes_json[0]
+        for g in grupos
+    )
+    assert await db_session.scalar(revisiones) == antes
+    assert test_punto_venta.ultima_comprobacion_arca_en == marca
+    assert test_punto_venta.activo and not test_punto_venta.bloqueado
+    assert await db_session.scalar(select(func.count(IntentoEmisionFiscal.id))) == 0
+
+
+@pytest.mark.parametrize("fallo", ["vacio", "duplicado", "inconsistente", "timeout"])
+async def test_consulta_inconclusa_conserva_lote_y_hash(
+    client,
+    auth_headers,
+    db_session,
+    test_empresa,
+    test_punto_venta,
+    test_certificado,
+    monkeypatch,
+    puntos_arca_lote,
+    fallo,
+):
+    archivo = _build_lote_excel(test_empresa.cuit)
+
+    async def validar():
+        return await client.post(
+            "/api/lotes-comprobantes/validar",
+            headers=auth_headers,
+            data=_opciones_fechas(),
+            files={"archivo": ("archivo.xlsx", archivo)},
+        )
+
+    inicial = (await validar()).json()["lote"]
+    previo = await db_session.get(LoteComprobante, inicial["id"])
+    previo.estado = "fallido"
+    await db_session.commit()
+    if fallo == "vacio":
+        puntos_arca_lote.clear()
+    elif fallo == "duplicado":
+        puntos_arca_lote.append(puntos_arca_lote[0])
+    elif fallo == "inconsistente":
+        puntos_arca_lote[0].bloqueado = "?"
+    else:
+
+        async def timeout(*args):
+            raise TimeoutError("detalle privado del certificado")
+
+        monkeypatch.setattr(
+            PuntosVentaArcaService, "_leer_puntos_lote", staticmethod(timeout)
+        )
+    respuesta = await validar()
+    assert respuesta.status_code == 503
+    assert "detalle privado" not in respuesta.text
+    assert (
+        respuesta.json()["detail"]["categoria_error"]
+        == "comprobacion_arca_no_disponible"
+    )
+    await db_session.refresh(previo)
+    assert previo.archivo_hash == inicial["archivo_hash"]
+    assert "reemplazado_por_reintento" not in previo.metadata_json
+    assert await db_session.scalar(select(func.count(LoteComprobante.id))) == 1
+    assert await db_session.scalar(select(func.count(IntentoEmisionFiscal.id))) == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "estado,tipo,bloquea",
+    [
+        ("requiere_reconciliacion", 6, True),
+        ("en_proceso", 6, True),
+        ("en_proceso", 1, False),
+        ("fallido_verificado", 6, False),
+    ],
+)
+async def test_reserva_temporal_solo_de_la_serie_del_archivo(
+    client,
+    auth_headers,
+    db_session,
+    test_empresa,
+    test_punto_venta,
+    test_certificado,
+    estado,
+    tipo,
+    bloquea,
+):
+    intento = IntentoEmisionFiscal(
+        tipo_comprobante=tipo,
+        numero_planificado=24,
+        punto_venta_numero=test_punto_venta.numero,
+        fecha_emision=FECHA_FISCAL_CONTROLADA_PF19B,
+        total=Decimal("121.00"),
+        payload_hash="1" * 64,
+        huella_logica="2" * 64,
+        estado=estado,
+        empresa_id=test_empresa.id,
+        punto_venta_id=test_punto_venta.id,
+        created_at=datetime(2026, 1, 1),
+    )
+    db_session.add(intento)
+    await db_session.commit()
+    response = await client.post(
+        "/api/lotes-comprobantes/validar",
+        headers=auth_headers,
+        data=_opciones_fechas(),
+        files={"archivo": ("pendiente.xlsx", _build_lote_excel(test_empresa.cuit))},
+    )
+    assert response.status_code == 200, response.text
+    datos = response.json()
+    assert datos["lote"]["estado"] == "validado"
+    assert datos["puede_emitirse"] is not bloquea
+    url = f"/api/lotes-comprobantes/{datos['lote']['id']}/resumen"
+    resumen = (await client.get(url, headers=auth_headers)).json()
+    assert bool(resumen["bloqueo_emision"]) == bloquea
+    await db_session.refresh(intento)
+    assert intento.estado == estado and intento.numero_planificado == 24
+    if bloquea:
+        assert "puede emitirse" not in datos["lote"]["mensaje_resumen"]
+        assert "punto de venta 1" in resumen["bloqueo_emision"]
+        intento.estado = "fallido_verificado"
+        await db_session.commit()
+        actualizado = (await client.get(url, headers=auth_headers)).json()
+        assert actualizado["bloqueo_emision"] is None
+        assert (
+            actualizado["confirmacion_fecha_fiscal"]
+            == resumen["confirmacion_fecha_fiscal"]
+        )
+
+
+@pytest.mark.asyncio
 async def test_validar_lote_registra_grupos_y_filas(
     client: AsyncClient,
     auth_headers: dict,
@@ -6878,7 +7079,7 @@ async def test_validar_lote_guarda_snapshot_perfil_carga_masiva(
     test_certificado,
 ):
     """Debe conservar el perfil usado aunque luego se edite."""
-    test_certificado.ambiente = settings.arca_env
+    assert test_certificado.ambiente == settings.arca_env
     perfil = await client.post(
         "/api/perfiles-carga-masiva",
         headers=auth_headers,
@@ -8214,7 +8415,7 @@ async def test_procesar_lote_sync_actualiza_resultados(
     test_punto_venta,
     test_certificado,
 ):
-    test_certificado.ambiente = settings.arca_env
+    assert test_certificado.ambiente == settings.arca_env
     llamadas = 0
 
     async def fake_emitir(self, request, **kwargs):
@@ -8435,7 +8636,7 @@ async def test_procesar_lote_background_encola_lote_chico(
     test_certificado,
 ):
     """Permite iniciar un lote chico en segundo plano para observar progreso."""
-    test_certificado.ambiente = settings.arca_env
+    assert test_certificado.ambiente == settings.arca_env
     monkeypatch.setattr(
         "app.api.lotes_comprobantes.ensure_lote_worker_running",
         lambda app: True,
@@ -8811,7 +9012,7 @@ async def test_procesar_lote_background_sin_worker_no_encola(
     test_certificado,
 ):
     """Sin worker disponible no debe mutar el lote ni crear idempotencia."""
-    test_certificado.ambiente = settings.arca_env
+    assert test_certificado.ambiente == settings.arca_env
     monkeypatch.setattr(settings, "batch_worker_enabled", False)
 
     validar = await client.post(
@@ -8990,7 +9191,7 @@ async def test_procesar_lote_actualiza_contadores_parciales(
     test_certificado,
 ):
     """Debe persistir avance real entre grupos durante la emisión."""
-    test_certificado.ambiente = settings.arca_env
+    assert test_certificado.ambiente == settings.arca_env
     validar = await client.post(
         "/api/lotes-comprobantes/validar",
         headers=auth_headers,
@@ -9087,7 +9288,7 @@ async def test_procesar_lote_usa_sublotes_arca_segun_regxreq(
     test_certificado,
 ):
     """Un lote elegible se divide en sublotes según RegXReq."""
-    test_certificado.ambiente = settings.arca_env
+    assert test_certificado.ambiente == settings.arca_env
     monkeypatch.setattr(settings, "arca_fecaesolicitar_batch_enabled", True)
     llamadas_batch: list[int] = []
     numero = 0
@@ -9199,7 +9400,7 @@ async def test_procesar_lote_10005_cierra_sublote_y_aborta_remanentes_sin_replay
     test_certificado,
 ) -> None:
     """Todos los enviados conservan 10005 y los demás quedan no enviados."""
-    test_certificado.ambiente = settings.arca_env
+    assert test_certificado.ambiente == settings.arca_env
     monkeypatch.setattr(settings, "arca_fecaesolicitar_batch_enabled", True)
     llamadas_fecae = 0
 
@@ -9387,7 +9588,7 @@ async def test_reintento_exitoso_no_publica_10005_historico_y_replay_a_es_exacto
     test_certificado,
 ) -> None:
     """El retry B revalida RECE sin heredar el rechazo durable de A."""
-    test_certificado.ambiente = settings.arca_env
+    assert test_certificado.ambiente == settings.arca_env
     monkeypatch.setattr(settings, "arca_fecaesolicitar_batch_enabled", False)
 
     class FakeWSFEClient:
@@ -9752,7 +9953,7 @@ async def test_procesar_lote_error_inesperado_post_arca_inmoviliza_todo_y_detien
     test_certificado,
 ) -> None:
     """Un fallo post-FECAE no publica datos crudos ni inicia otro sublote."""
-    test_certificado.ambiente = settings.arca_env
+    assert test_certificado.ambiente == settings.arca_env
     monkeypatch.setattr(settings, "arca_fecaesolicitar_batch_enabled", True)
     llamadas_batch = 0
 
@@ -9842,7 +10043,7 @@ async def test_procesar_lote_fallback_regxreq_degrada_a_unitario_con_aviso(
     test_certificado,
 ):
     """Si RegXReq no está disponible, el lote usa modo unitario y avisa."""
-    test_certificado.ambiente = settings.arca_env
+    assert test_certificado.ambiente == settings.arca_env
     monkeypatch.setattr(settings, "arca_fecaesolicitar_batch_enabled", True)
 
     async def fake_regxreq(self, empresa_id):
@@ -9934,7 +10135,7 @@ async def test_procesar_lote_db_temporal_pre_arca_devuelve_503_sin_fallar_grupo(
     error_type: type[Exception],
 ) -> None:
     """Un lote pre-ARCA queda intacto y la API delega el 503 sanitizado."""
-    test_certificado.ambiente = settings.arca_env
+    assert test_certificado.ambiente == settings.arca_env
 
     async def fail_emitir(self, request, **kwargs):
         raise _crear_error_db_temporal(error_type)
@@ -10009,7 +10210,7 @@ async def test_procesar_lote_post_arca_db_temporal_devuelve_409_sanitizado(
     test_certificado,
 ) -> None:
     """Una caída DB con FECAE iniciado nunca se presenta como reintentable."""
-    test_certificado.ambiente = settings.arca_env
+    assert test_certificado.ambiente == settings.arca_env
 
     async def fail_post_arca(self, lote_id, empresa_id, **kwargs):
         kwargs["fase_solicitud_arca"].marcar_iniciada()
@@ -10056,7 +10257,7 @@ async def test_procesar_lote_post_arca_requiere_reconciliacion(
     test_certificado,
 ):
     """Un fallo post-ARCA en lote no debe quedar como reintentable."""
-    test_certificado.ambiente = settings.arca_env
+    assert test_certificado.ambiente == settings.arca_env
     empresa_id = inspect(test_empresa).identity[0]
 
     async def fake_emitir(self, request, **kwargs):
@@ -15320,7 +15521,7 @@ async def test_procesar_lote_exige_confirmacion_fecha_fiscal(
     test_certificado,
 ):
     """No debe procesar lotes por API sin confirmacion fiscal final."""
-    test_certificado.ambiente = settings.arca_env
+    assert test_certificado.ambiente == settings.arca_env
     validar = await client.post(
         "/api/lotes-comprobantes/validar",
         headers=auth_headers,
@@ -15358,7 +15559,7 @@ async def test_procesar_lote_exige_idempotency_key(
     test_certificado,
 ):
     """No debe procesar un lote confirmado sin clave de idempotencia."""
-    test_certificado.ambiente = settings.arca_env
+    assert test_certificado.ambiente == settings.arca_env
     validar = await client.post(
         "/api/lotes-comprobantes/validar",
         headers=auth_headers,
@@ -15422,7 +15623,7 @@ async def test_tomar_lote_para_procesamiento_es_atomico(
     test_certificado,
 ):
     """Un lote ya tomado no puede volver a tomarse para emisión."""
-    test_certificado.ambiente = settings.arca_env
+    assert test_certificado.ambiente == settings.arca_env
     validar = await client.post(
         "/api/lotes-comprobantes/validar",
         headers=auth_headers,
@@ -15467,7 +15668,7 @@ async def test_procesar_background_no_reencola_lote_en_proceso(
     test_certificado,
 ):
     """Un lote en procesamiento no debe volver a estado en_cola."""
-    test_certificado.ambiente = settings.arca_env
+    assert test_certificado.ambiente == settings.arca_env
     empresa_id = int(test_empresa.id)
     worker_iniciado = False
 
@@ -15577,7 +15778,7 @@ async def test_tomar_lote_no_reanuda_procesando_stale(
     test_certificado,
 ):
     """Un lote procesando vencido no debe volver a tomarse para emitir."""
-    test_certificado.ambiente = settings.arca_env
+    assert test_certificado.ambiente == settings.arca_env
     validar = await client.post(
         "/api/lotes-comprobantes/validar",
         headers=auth_headers,
@@ -15638,7 +15839,7 @@ async def test_procesar_lote_procesando_stale_bloquea_y_preserva_intactos_sin_em
     test_certificado,
 ):
     """El worker bloquea si no puede comprobar una reanudación segura."""
-    test_certificado.ambiente = settings.arca_env
+    assert test_certificado.ambiente == settings.arca_env
     monkeypatch.setattr(settings, "batch_sync_limit", 0)
     llamadas_emitir = 0
 
@@ -16075,7 +16276,7 @@ async def test_worker_rechaza_ownership_invalido_antes_de_consultar_arca(
         "app.services.facturacion_service.WSFEv1Client",
         FakeWSFEClient,
     )
-    test_certificado.ambiente = settings.arca_env
+    assert test_certificado.ambiente == settings.arca_env
     await db_session.commit()
     lote_id = await _crear_lote_validado_por_api(
         client,
@@ -16189,7 +16390,7 @@ async def test_worker_revalida_ownership_post_claim_antes_de_capacidad(
         "app.services.facturacion_service.WSFEv1Client",
         FakeWSFEClient,
     )
-    test_certificado.ambiente = settings.arca_env
+    assert test_certificado.ambiente == settings.arca_env
     await db_session.commit()
     lote_id = await _crear_lote_validado_por_api(
         client,
@@ -17037,7 +17238,7 @@ async def test_procesar_lote_grande_encola_y_se_reanuda(
     test_certificado,
 ):
     empresa_id = int(inspect(test_empresa).identity[0])
-    test_certificado.ambiente = settings.arca_env
+    assert test_certificado.ambiente == settings.arca_env
     monkeypatch.setattr(settings, "batch_sync_limit", 0)
 
     async def fake_emitir(self, request, **kwargs):

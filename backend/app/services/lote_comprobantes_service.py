@@ -76,6 +76,7 @@ from app.schemas.lote_comprobante import (
     LoteComprobanteSeguimientoResponse,
     LoteProcesamientoResponse,
 )
+from app.services.autorizacion_emisor_service import puede_operar_empresa
 from app.services.facturacion_service import (
     FacturacionService,
     FaseSolicitudArca,
@@ -419,7 +420,7 @@ class LoteComprobantesService:
             opciones_descripcion_item,
             opciones_punto_venta,
         )
-        await self._preparar_idempotencia(empresa.id, file_hash)
+        await self._preparar_idempotencia(empresa.id, file_hash, solo_lectura=True)
 
         importacion = await self._leer_excel_para_lote(
             file_bytes=file_bytes,
@@ -462,6 +463,45 @@ class LoteComprobantesService:
             raise LoteComprobanteError(
                 "No hay un certificado activo para la empresa en el ambiente configurado"
             )
+        habilitados_arca = None
+        if settings.arca_env == "produccion":
+            empresa_id, usuario_id = empresa.id, usuario.id
+            cuit, certificado_id = empresa.cuit, certificado.id
+            crt, key = certificado.archivo_crt, certificado.archivo_key
+            try:
+                await rollback_if_transaction_is_read_only(self.db)
+            except DatabaseTransactionBoundaryError as exc:
+                raise LoteComprobanteConflictoError(
+                    "No se pudo iniciar la comprobación de puntos de venta."
+                ) from exc
+            habilitados_arca = await PuntosVentaArcaService.habilitados_para_lote(
+                cuit, crt, key
+            )
+            empresa = await self.db.get(Empresa, empresa_id)
+            usuario = await self.db.get(Usuario, usuario_id)
+            if (
+                not usuario
+                or not usuario.activo
+                or not await puede_operar_empresa(self.db, usuario, empresa_id)
+            ):
+                raise ElegibilidadReceError(
+                    "Ya no tenés acceso al emisor seleccionado.", status_code=403
+                )
+            certificado = await self._obtener_certificado_activo(empresa_id)
+            if (
+                not empresa
+                or empresa.cuit != cuit
+                or not certificado
+                or certificado.id != certificado_id
+                or (certificado.archivo_crt, certificado.archivo_key) != (crt, key)
+            ):
+                raise LoteComprobanteConflictoError(
+                    "Cambió el emisor o su certificado. Volvé a validar el archivo."
+                )
+            puntos_venta = await self._obtener_puntos_venta(empresa_id)
+            self._validar_punto_venta_fijo(opciones_punto_venta, puntos_venta)
+        # El reemplazo de un archivo fallido pertenece a la transacción del alta.
+        await self._preparar_idempotencia(empresa.id, file_hash)
         logger.info(
             "Validando lote '%s' para empresa %s (%s) con %s filas",
             filename,
@@ -522,6 +562,7 @@ class LoteComprobantesService:
 
         orden = 0
         elegibilidad = ElegibilidadReceService(self.db)
+        observacion_punto = None
         for comprobante_ref, row_group in grupos_por_ref.items():
             group_result = self._validar_grupo(
                 comprobante_ref=comprobante_ref,
@@ -534,6 +575,15 @@ class LoteComprobantesService:
                 punto_numero = int(group_result["punto_venta_numero"])
                 punto = puntos_venta[punto_numero]
                 try:
+                    if (
+                        habilitados_arca is not None
+                        and punto_numero not in habilitados_arca
+                    ):
+                        observacion_punto = (
+                            f"El punto de venta {punto_numero} no está habilitado "
+                            "para emitir con CAE en ARCA. Revisá el punto elegido."
+                        )
+                        raise ElegibilidadReceError(observacion_punto)
                     contexto_rece = await elegibilidad.exigir_contexto_preautorizacion(
                         empresa_id=empresa.id,
                         punto_venta_id=punto.id,
@@ -616,6 +666,8 @@ class LoteComprobantesService:
             )
             await self.db.flush()
         await self._actualizar_estado_lote(lote)
+        if observacion_punto and lote.estado == "con_errores":
+            lote.mensaje_resumen = observacion_punto
         try:
             await self.db.commit()
         except IntegrityError as exc:
@@ -1617,6 +1669,38 @@ class LoteComprobantesService:
             .limit(per_page)
         )
         return list(grupos_result.scalars().all()), total
+
+    async def bloqueo_emision_lote(self, lote: LoteComprobante) -> str | None:
+        """Lee la serie ocupada sin resolver intentos, tomar números ni modificar el lote."""
+        if lote.estado != "validado" or not lote.grupos_validos:
+            return None
+        grupo = LoteComprobanteGrupo
+        intento = IntentoEmisionFiscal
+        pendiente = await self.db.scalar(
+            select(grupo.punto_venta_numero)
+            .join(
+                intento,
+                (intento.empresa_id == grupo.empresa_id)
+                & (intento.punto_venta_id == grupo.punto_venta_id)
+                & (intento.tipo_comprobante == grupo.tipo_comprobante),
+            )
+            .where(
+                grupo.empresa_id == lote.empresa_id,
+                grupo.lote_id == lote.id,
+                grupo.estado == "validado",
+                intento.estado.in_(
+                    IdempotenciaFiscalService.ESTADOS_INTENTO_BLOQUEANTES
+                ),
+            )
+            .order_by(grupo.orden)
+            .limit(1)
+        )
+        if pendiente is None:
+            return None
+        return (
+            f"Hay una emisión en curso o pendiente de verificación en el punto de venta {pendiente}. "
+            "Revisá la emisión anterior antes de continuar."
+        )
 
     async def obtener_resumen_operativo_lote(
         self, lote_id: int, empresa_id: int
@@ -6132,7 +6216,9 @@ class LoteComprobantesService:
                 "El archivo mezcla empresas o no coincide con la empresa activa. Revisa la columna empresa_cuit y vuelve a subir el lote."
             )
 
-    async def _preparar_idempotencia(self, empresa_id: int, archivo_hash: str) -> None:
+    async def _preparar_idempotencia(
+        self, empresa_id: int, archivo_hash: str, *, solo_lectura: bool = False
+    ) -> None:
         """Evita duplicados y libera reintentos seguros sin CAE emitido."""
         result = await self.db.execute(
             select(LoteComprobante).where(
@@ -6145,6 +6231,8 @@ class LoteComprobantesService:
             return
 
         if self._lote_permite_reintento(lote_existente):
+            if solo_lectura:
+                return
             hash_anterior = lote_existente.archivo_hash
             lote_existente.archivo_hash = hashlib.sha256(
                 (

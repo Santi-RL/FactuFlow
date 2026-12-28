@@ -1,7 +1,7 @@
 """Recuperación simultánea de A/B/C/D con conexiones PostgreSQL independientes."""
 
 import asyncio
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.arca.exceptions import ArcaConnectionError, ArcaServiceError
 from app.arca.models import CAEResponse, ComprobanteResponse
 from app.core.config import settings
+from app.models.certificado import Certificado
 from app.models.comprobante import Comprobante
 from app.models.elegibilidad_rece import PuntoVentaGuardaEmisionRece as Guarda
 from app.models.empresa import Empresa
@@ -31,6 +32,9 @@ from app.services.facturacion_service import FacturacionService
 from app.services.lote_comprobantes_service import (
     LoteComprobantesService,
     LoteComprobanteConflictoError,
+    OpcionesConceptoLote,
+    OpcionesDescripcionItemLote,
+    OpcionesFechasLote,
 )
 from app.services.reconciliacion_lote_service import ReconciliacionLoteService
 from app.services.puntos_venta_arca_service import PuntosVentaArcaService
@@ -287,6 +291,111 @@ async def test_lote_concurrente_guarda_compartida_y_worker_tardio(monkeypatch):
             assert (
                 op.estado == "finalizado" and op.response_json["en_progreso"] is False
             )
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.integration
+async def test_validar_otro_excel_no_toca_la_reserva_ni_el_plan(monkeypatch):
+    """La nueva consulta comparte serie con una reserva en otra conexión."""
+    from tests.test_lotes_comprobantes import _build_lote_excel
+
+    url = require_disposable_postgres_url(purpose="validación con numeración reservada")
+    await _reset_schema(url)
+    _run_alembic("upgrade", "head", url)
+    engine = create_async_engine(url)
+    factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
+    try:
+        async with factory() as db:
+            wsfe, params, _ = await preparar(db, monkeypatch)
+            originales = {n: wsfe.enviados.pop(n) for n in (2, 3)}
+            empresa_id, usuario_id = params[1:3]
+            punto = await db.scalar(select(PuntoVenta).where(PuntoVenta.numero == 5))
+            marca = datetime(2026, 8, 9, 10)
+            punto.ultima_comprobacion_arca_en = marca
+            monkeypatch.setattr(
+                PuntosVentaArcaService,
+                "_obtener_ahora",
+                lambda self: marca + timedelta(days=1),
+            )
+            db.add(
+                Certificado(
+                    empresa_id=empresa_id,
+                    ambiente="produccion",
+                    activo=True,
+                    nombre="Sintético",
+                    cuit=wsfe.cuit,
+                    archivo_crt="test.crt",
+                    archivo_key="test.key",
+                    fecha_emision=date(2026, 1, 1),
+                    fecha_vencimiento=date(2026, 12, 31),
+                )
+            )
+            await db.commit()
+            servicio = ReconciliacionLoteService(db)
+            plan = await servicio.preparar_reanudacion(*params)
+            envios = []
+
+            async def enviar(solicitudes):
+                for solicitud in solicitudes:
+                    assert solicitud == originales[solicitud.cbte_desde]
+                    envios.append(solicitud.cbte_desde)
+                    wsfe.enviados[solicitud.cbte_desde] = solicitud
+                wsfe.habilitado_c = True
+                raise ArcaConnectionError("Respuesta perdida después de autorizar")
+
+            monkeypatch.setattr(wsfe, "fe_cae_solicitar_lote", enviar)
+
+            async def puntos(*args):
+                return [
+                    SimpleNamespace(
+                        numero=5,
+                        bloqueado="N",
+                        fecha_baja=None,
+                        emision_tipo="CAE - RECE",
+                    )
+                ]
+
+            monkeypatch.setattr(
+                PuntosVentaArcaService, "_leer_puntos_lote", staticmethod(puntos)
+            )
+            async with factory() as otra:
+                lotes = LoteComprobantesService(otra)
+                nuevo = await lotes.validar_y_registrar_lote(
+                    _build_lote_excel(wsfe.cuit, punto_venta_numero=5),
+                    "otro.xlsx",
+                    await otra.get(Empresa, empresa_id),
+                    await otra.get(Usuario, usuario_id),
+                    OpcionesFechasLote(
+                        "fija", "archivo", "archivo", "archivo", plan.fecha_emision
+                    ),
+                    OpcionesConceptoLote("productos"),
+                    OpcionesDescripcionItemLote("archivo"),
+                )
+                assert nuevo.estado == "validado"
+                assert await lotes.bloqueo_emision_lote(nuevo)
+                assert envios == [] and list(wsfe.enviados) == [1]
+                assert (
+                    await servicio.preparar_reanudacion(*params)
+                ).huella == plan.huella
+                assert (
+                    await otra.scalar(select(PuntoVenta.ultima_comprobacion_arca_en))
+                    == marca
+                )
+                confirmacion = ConfirmacionReanudacionLote(
+                    huella=plan.huella,
+                    fecha_emision=plan.fecha_emision,
+                    punto_venta=plan.punto_venta,
+                    acepta_emision=True,
+                )
+                for _ in range(2):
+                    r = await servicio.reanudar_numeracion_reservada(
+                        *params, confirmacion, "clave-original"
+                    )
+                    assert (r.autorizados, r.pendientes, r.sin_enviar) == (3, 0, 1)
+                assert envios == [2, 3]
+                assert await lotes.bloqueo_emision_lote(nuevo) is None
+                assert await otra.scalar(select(func.count(Comprobante.id))) == 3
     finally:
         await engine.dispose()
 
