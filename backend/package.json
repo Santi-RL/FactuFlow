@@ -1,6 +1,6 @@
 {
   "name": "factuflow-backend",
-  "version": "0.3.18",
+  "version": "0.3.19",
   "private": true,
   "scripts": {
     "test": ".\\.venv\\Scripts\\python.exe -m pytest tests -q",
