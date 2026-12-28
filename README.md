@@ -4,20 +4,22 @@ Sistema de facturación electrónica ARCA enfocado en usuarios administrativos n
 
 ## Release publicada y estado desplegado
 
-Versión publicada más reciente: `v0.3.18`
+Versión publicada más reciente: `v0.3.19`
 
-[GitHub Release v0.3.18](https://github.com/Santi-RL/FactuFlow/releases/tag/v0.3.18)
+[GitHub Release v0.3.19](https://github.com/Santi-RL/FactuFlow/releases/tag/v0.3.19)
 
-Los formularios de emisión, lotes, reportes y configuración usan fechas
-argentinas. Las cantidades, las alícuotas y los ejemplos de las plantillas
-usan coma decimal y punto de miles. El tag inmutable apunta a
-`f52e1c2a33c0be6f205c8adbcbcae778e4baf35d`.
+Al validar un Excel en producción, FactuFlow comprueba los puntos de venta
+en ARCA. Al finalizar el lote, muestra cuántos comprobantes se emitieron,
+cuántos fallaron y cuáles requieren verificación. La versión incluye
+reanudación por tramos con numeración reservada, leyendas para consumidor
+final y numeración de páginas en los PDF. El tag inmutable apunta a
+`c1fd00ddf6b85d9790502ae7740a1c7aed29c708`.
 
 El historial de versiones se conserva en `CHANGELOG.md`, los tags y los dossiers
 de `docs/project/releases/`.
 
 Su alcance, compatibilidad, evidencia de publicación y recuperación se conservan en
-el [dossier de v0.3.18](docs/project/releases/v0.3.18-candidate.md).
+el [dossier de v0.3.19](docs/project/releases/v0.3.19-candidate.md).
 
 El estado desplegado autoritativo vive en el plano de control `VPS Hostinger` /
 `vps-admin`. No debe inferirse desde este README, `main`, una release ni un tag.
