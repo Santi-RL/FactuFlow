@@ -32,6 +32,7 @@ from tests.test_lotes_comprobantes import (
     _confirmacion_fecha_fiscal_header_lote,
     _preparar_reintento_manual_pf02b2,
     _marcar_grupos_lote,
+    puntos_arca_lote,  # noqa: F401
     test_punto_venta as _fixture_punto_venta,
     test_certificado as _fixture_certificado,
 )
