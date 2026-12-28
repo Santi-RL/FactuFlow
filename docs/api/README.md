@@ -842,6 +842,7 @@ GET /api/lotes-comprobantes/{lote_id}/coincidencias
 GET /api/lotes-comprobantes/{lote_id}
 GET /api/lotes-comprobantes/{lote_id}/resultados
 GET /api/lotes-comprobantes/{lote_id}/archivo-observado
+GET /api/lotes-comprobantes/{lote_id}/plan-remanente
 GET /api/lotes-comprobantes/{lote_id}/plan-reanudacion
 POST /api/lotes-comprobantes/{lote_id}/reanudar-numeracion-reservada
 ```
@@ -880,6 +881,21 @@ La ronda recorre páginas de cinco. El resumen refleja el avance. Consultar
 o el fin de la ronda. Un pedido repetido durante la ronda conserva su actor.
 Sin worker, o al continuar por cursor, se mantiene la respuesta por página.
 Verificar nunca habilita una solicitud automática de CAE.
+
+El [plan de comprobantes nunca enviados](../agents/pf-02-remanente.md)
+se obtiene con `plan-remanente?operacion_id=…`. Es una lectura local de toda
+la selección original. Devuelve `comprobantes`, `totales_por_moneda` y,
+cuando corresponde, `bloqueo`. Mientras se verifica, o si venció la fecha,
+no devuelve una confirmación utilizable. El origen ajeno, una selección
+vacía o evidencia insuficiente impiden preparar la selección.
+
+Con cierre comprobado, presentar `mensaje_confirmacion_fecha_fiscal` y usar
+`POST /api/lotes-comprobantes/{lote_id}/reintentar-fallidos?background=true`
+con `operacion_remanente_id` y los `grupo_ids` exactos del plan, sin omisiones
+ni repeticiones. Requiere `X-Idempotency-Key`, `X-Confirmacion-Fecha-Fiscal`
+con `confirmacion_fecha_fiscal` y la aceptación de duplicados si corresponde.
+El origen integra la identidad de la solicitud. Un conflicto exige actualizar
+el lote. Sin el campo de origen, se conserva el contrato de reintento general.
 
 Las dos rutas de reanudación reciben el parámetro `operacion_id`. El plan
 distingue el rango reservado completo del próximo tramo, delimitado por

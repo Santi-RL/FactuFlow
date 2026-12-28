@@ -10,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.arca.exceptions import ArcaError
 from app.arca.models import ComprobanteRequest
+from app.arca.plazo_emision import FechaFueraDePlazo, validar_plazos
 from app.core.config import settings
 from app.core.database import DATABASE_TEMPORARILY_UNAVAILABLE_ERRORS
 from app.services import verificacion_lotes_worker
@@ -38,14 +39,16 @@ from app.services.duplicados_lotes_service import (
     DuplicadosLotesService,
     DuplicadosLoteError,
 )
-from app.schemas.comprobante import EmitirComprobanteResponse
+from app.schemas.comprobante import EmitirComprobanteRequest, EmitirComprobanteResponse
 from app.schemas.lote_comprobante import (
+    ComprobanteRemanente,
     ComprobanteReservado,
     ConfirmacionReanudacionLote,
     LoteAccionResponse,
     LoteComprobanteResponse,
     LoteProcesamientoResponse,
     PlanReanudacionLote,
+    PlanRemanenteLote,
     VerificacionLote,
 )
 from app.services.autorizacion_emisor_service import puede_operar_empresa
@@ -141,6 +144,8 @@ class Recuperacion:
     sin_enviar: set
     membresia_probada: bool
     vinculados: set[int]
+    con_envio_anterior: set[int]
+    filas_excel: dict[int, list[int]]
 
     def autorizado(self, g):
         i = self.intentos.get(g.id)
@@ -244,7 +249,16 @@ class ReconciliacionLoteService:
                 return
         raise PermissionError("Perdiste el permiso para operar este emisor.")
 
-    async def _grafo(self, lote_id, empresa_id, op_id, *, bloquear=False):
+    async def _grafo(
+        self,
+        lote_id,
+        empresa_id,
+        op_id,
+        *,
+        bloquear=False,
+        para_remanente=False,
+        reserva_remanente_id=None,
+    ):
         async def filas(modelo, *criterios):
             stmt = select(modelo).where(*criterios).order_by(modelo.id)
             if bloquear:
@@ -258,7 +272,9 @@ class ReconciliacionLoteService:
             Operacion.id == op_id,
             Operacion.lote_id == lote_id,
             Operacion.empresa_id == empresa_id,
-            Operacion.estado == INCIERTO,
+            Operacion.estado.in_(
+                [INCIERTO, "finalizado"] if para_remanente else [INCIERTO]
+            ),
             Operacion.tipo_operacion.in_({"procesar_lote", "reintentar_fallidos_lote"}),
         )
         if not operaciones:
@@ -272,8 +288,10 @@ class ReconciliacionLoteService:
         lote = lotes[0]
         meta = lote.metadata_json or {}
         material = meta.get("pf19b_rece_material")
+        cerrado = op.estado == "finalizado"
         if (
-            lote.estado != INCIERTO
+            lote.estado
+            not in ({"fallido", "autorizado_parcial"} if cerrado else {INCIERTO})
             or lote.compactado_at
             or meta.get("operacion_idempotente_id") != op.id
             or not IdempotenciaFiscalService.material_rece_valido(
@@ -293,7 +311,10 @@ class ReconciliacionLoteService:
             material, empresa_id=empresa_id, grupos=grupos
         ):
             return None
-        if any(g.duplicados_reserva_operacion_id not in (None, op.id) for g in grupos):
+        if any(
+            g.duplicados_reserva_operacion_id not in (None, op.id, reserva_remanente_id)
+            for g in grupos
+        ):
             return None
         if not await self._snapshots_validos(op, grupos):
             return None
@@ -329,7 +350,7 @@ class ReconciliacionLoteService:
         if set(miembros) != {str(k) for k in guardas}:
             return None
         detalle = (
-            select(Fila.grupo_id, Fila.lote_id, Fila.comprobante_ref)
+            select(Fila.grupo_id, Fila.lote_id, Fila.comprobante_ref, Fila.fila_excel)
             .where(Fila.grupo_id.in_(seleccion))
             .order_by(Fila.id)
         )
@@ -367,6 +388,7 @@ class ReconciliacionLoteService:
                 Intento.operacion_id.is_distinct_from(op.id),
             )
         )
+        historicos = historicos.all()
         ambiguos = {
             i.grupo_id
             for i, guarda in historicos
@@ -386,7 +408,8 @@ class ReconciliacionLoteService:
             gid
             for gid in remanente or ()
             if gid not in por_intento
-            and por_grupo[gid].estado in {INCIERTO, "validado", "reintentando"}
+            and por_grupo[gid].estado
+            in ({"fallido"} if cerrado else {INCIERTO, "validado", "reintentando"})
             and all(
                 v is None
                 for v in (
@@ -407,8 +430,20 @@ class ReconciliacionLoteService:
         completa = remanente is not None or (
             not eventos and set(por_intento) == set(seleccion)
         )
+        filas_excel = defaultdict(list)
+        for fila in detalle:
+            filas_excel[fila.grupo_id].append(fila.fila_excel)
         return Recuperacion(
-            lote, op, por_grupo, por_intento, guardas, sin_enviar, completa, vinculados
+            lote,
+            op,
+            por_grupo,
+            por_intento,
+            guardas,
+            sin_enviar,
+            completa,
+            vinculados,
+            {i.grupo_id for i, _ in historicos if _rechazado(i)},
+            filas_excel,
         )
 
     async def _generacion_coincide(self, op, grupos):
@@ -553,6 +588,163 @@ class ReconciliacionLoteService:
                 empresa_id=lote.empresa_id,
             )
         )
+
+    async def _exigir_cierre_remanente(self, grafo):
+        lote, op = grafo.lote, grafo.operacion
+        final = grafo.resumen().model_dump()
+        cierres = [
+            e
+            for e in await self.db.scalars(
+                select(Evento.metadata_json).where(
+                    Evento.lote_id == lote.id,
+                    Evento.accion == "verificacion_lote_cerrada",
+                )
+            )
+            if isinstance(e, dict) and e.get("operacion_id") == op.id
+        ]
+        respuesta = (op.response_json or {}).get("lote") or {}
+        if (
+            final["pendientes"]
+            or any(
+                g.fase not in {"cerrada_terminal", "cerrada_pre_arca"}
+                for g in grafo.guardas.values()
+            )
+            or any(
+                grafo.grupos[gid].estado != "fallido"
+                or grafo.grupos[gid].mensajes_json != [SIN_ENVIAR]
+                for gid in grafo.sin_enviar
+            )
+            or cierres != [final]
+            or lote.metadata_json.get("verificacion_final") != final
+            or (respuesta.get("metadata_json") or {}).get("verificacion_final") != final
+        ):
+            raise LoteComprobanteConflictoError(
+                "No se pudo comprobar el cierre de la verificación del lote."
+            )
+
+    async def preparar_remanente(
+        self, lote_id, empresa_id, usuario_id, op_id, *, reserva_id=None
+    ):
+        """Recalcula el conjunto desde la evidencia local, sin consultar ARCA."""
+        grafo = await self._grafo(
+            lote_id,
+            empresa_id,
+            op_id,
+            para_remanente=True,
+            bloquear=reserva_id is not None,
+            reserva_remanente_id=reserva_id,
+        )
+        await self._acceso(usuario_id, empresa_id, publicar=reserva_id is not None)
+        if not grafo or not grafo.membresia_probada:
+            raise LoteComprobanteConflictoError(
+                "No se pudo comprobar qué comprobantes quedaron sin enviar. Actualizá el lote."
+            )
+        ids = grafo.sin_enviar - grafo.con_envio_anterior
+        if not ids:
+            raise LoteComprobanteConflictoError(
+                "No quedan comprobantes que nunca se hayan enviado a ARCA."
+            )
+        grupos = sorted(
+            (grafo.grupos[gid] for gid in ids), key=lambda g: (g.orden, g.id)
+        )
+        comprobantes = []
+        importes = defaultdict(list)
+        try:
+            for g in grupos:
+                solicitud = EmitirComprobanteRequest.model_validate(g.payload_json)
+                if (
+                    solicitud.empresa_id != empresa_id
+                    or solicitud.punto_venta_id != g.punto_venta_id
+                    or solicitud.tipo_comprobante != g.tipo_comprobante
+                ):
+                    raise LoteComprobanteConflictoError(
+                        "El contenido no coincide con el lote."
+                    )
+                total = self.lotes.facturacion_service.preparar_importes(
+                    solicitud.items
+                )["total"]
+                importes[solicitud.moneda].append(total)
+                comprobantes.append(
+                    ComprobanteRemanente(
+                        grupo_id=g.id,
+                        referencia=g.comprobante_ref,
+                        filas=sorted(grafo.filas_excel[g.id]),
+                        fecha_emision=solicitud.fecha_emision,
+                        concepto=solicitud.concepto,
+                        fecha_servicio_desde=solicitud.fecha_servicio_desde,
+                        fecha_servicio_hasta=solicitud.fecha_servicio_hasta,
+                        fecha_vto_pago=solicitud.fecha_vto_pago,
+                        punto_venta=g.punto_venta_numero,
+                        tipo_comprobante=g.tipo_comprobante,
+                        receptor=solicitud.razon_social,
+                        descripciones=[i.descripcion for i in solicitud.items],
+                        moneda=solicitud.moneda,
+                        total=total,
+                    )
+                )
+        except (ValidationError, ValidacionFiscalError) as exc:
+            raise LoteComprobanteConflictoError(
+                "No se pudo reconstruir el contenido original del lote."
+            ) from exc
+        plan = PlanRemanenteLote(
+            lote_id=lote_id,
+            operacion_id=op_id,
+            comprobantes=comprobantes,
+            totales_por_moneda={m: sum_decimals(v) for m, v in importes.items()},
+        )
+        if grafo.operacion.estado == INCIERTO:
+            plan.bloqueo = "Podés revisar los datos. Para emitir, primero completá la verificación del lote."
+            return plan
+        await self._exigir_cierre_remanente(grafo)
+        if not all(
+            grafo.lote.metadata_json.get(campo)
+            for campo in ("opciones_concepto", "opciones_descripcion_item")
+        ):
+            plan.bloqueo = "El lote no conserva la confirmación del concepto o de la descripción. Revisá el archivo original."
+            return plan
+        try:
+            validar_plazos((c.fecha_emision, c.concepto) for c in comprobantes)
+        except FechaFueraDePlazo as exc:
+            plan.bloqueo = exc.detalle
+            return plan
+        # Firmar la misma selección que se mostró, sin otra lectura mutable.
+        original = grafo.lote.metadata_json["pf19b_rece_material"]["grupos"]
+        material = self.lotes.material_de_grupos(
+            [g for g in original if g["grupo_id"] in ids]
+        )
+        fechas, puntos, token = self.lotes._crear_token_confirmacion_desde_payloads(
+            [(g.payload_json, g.punto_venta_numero) for g in grupos],
+            snapshot_digest=material["grupos_hash"],
+        )
+        plan.mensaje_confirmacion_fecha_fiscal = (
+            self.lotes._crear_mensaje_confirmacion_fecha_fiscal(fechas, puntos)
+        )
+        plan.confirmacion_fecha_fiscal = token
+        return plan
+
+    async def exigir_remanente(
+        self,
+        lote_id,
+        empresa_id,
+        usuario_id,
+        op_id,
+        grupo_ids,
+        *,
+        confirmacion=None,
+        reserva_id=None,
+    ):
+        plan = await self.preparar_remanente(
+            lote_id, empresa_id, usuario_id, op_id, reserva_id=reserva_id
+        )
+        if plan.bloqueo:
+            raise LoteComprobanteConflictoError(plan.bloqueo)
+        if sorted(grupo_ids) != sorted(c.grupo_id for c in plan.comprobantes) or (
+            reserva_id is None
+            and (not confirmacion or confirmacion != plan.confirmacion_fecha_fiscal)
+        ):
+            raise LoteComprobanteConflictoError(
+                "La selección o la confirmación cambió. Volvé a revisar los comprobantes sin enviar."
+            )
 
     async def resumen(self, lote):
         op_id = (lote.metadata_json or {}).get("operacion_idempotente_id")

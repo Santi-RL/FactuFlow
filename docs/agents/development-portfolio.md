@@ -104,8 +104,10 @@ la [política de Dependabot](security.md#propuestas-de-dependabot) y las
   [contrato de recuperación fiscal](pf-02-04-reconciliacion-integral-design.md#recuperación-moderna-de-lotes)
   y el [parche de reintentos seguros](pf-13-17-reintentos-seguros-parche.md).
   Conservar la reserva, la comprobación de duplicados y la confirmación fiscal
-  del tramo. Preparar el resto en paralelo y habilitar su envío solo cuando
-  la evidencia permita continuar.
+  del tramo. La [revisión de los nunca enviados](pf-02-remanente.md)
+  está disponible durante la verificación. El envío con la fecha original
+  exige el cierre y una confirmación separada. Queda validar el recorrido
+  integral al cambiar de sesión.
 - **Aceptación para administración.** Tras una interrupción, la persona puede
   retomar desde la lista o el detalle del mismo lote. Allí ve qué ocurrió,
   cuántos comprobantes se autorizaron, cuántos están por verificar, cuántos
@@ -131,7 +133,8 @@ la [política de Dependabot](security.md#propuestas-de-dependabot) y las
   verificación P1 y la selección de grupos del servidor. Preparar una
   corrección no permite cambiar un tramo reservado ni reenviar un resultado
   incierto.
-- **Después, P1.** Mostrar el plazo de la cola y preparar el remanente.
+- **Después, P1.** Mostrar el plazo de la cola y preparar el remanente
+  con una nueva fecha explícita si la original venció.
   El nuevo envío requiere confirmación de la fecha para la selección de filas
   nunca enviadas. Preservar período de servicio y vincular el nuevo intento
   con el origen.

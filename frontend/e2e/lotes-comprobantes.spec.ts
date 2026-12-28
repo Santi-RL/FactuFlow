@@ -82,6 +82,171 @@ test.describe("Emisión masiva", () => {
   });
 
   for (const ancho of [390, 1366]) {
+    test(`prepara los nunca enviados y confirma el conjunto exacto a ${ancho} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: ancho, height: 844 });
+      const estado = {
+        operacion_id: 71,
+        autorizados: 1,
+        pendientes: 1,
+        rechazados: 1,
+        sin_enviar: 2,
+        siguiente: null,
+        en_curso: false,
+      };
+      const lote = {
+        id: 43,
+        empresa_id: 1,
+        nombre_archivo: "Pendientes.xlsx",
+        estado: "requiere_reconciliacion",
+        total_grupos: 5,
+        total_filas: 6,
+        grupos_validos: 0,
+        grupos_con_error: 0,
+        grupos_emitidos: 1,
+        grupos_fallidos: 1,
+        grupos_descartados: 0,
+        grupos_reconciliados_externos: 0,
+        created_at: "2026-12-10T19:34:00Z",
+        control_duplicados: { estado: "sin_coincidencias" },
+      };
+      const api = "**/api/lotes-comprobantes";
+      await page.route(api, (route) => route.fulfill({ json: [lote] }));
+      await page.route(api + "/43/resumen", (route) =>
+        route.fulfill({
+          json: {
+            ...lote,
+            verificacion: estado.pendientes ? estado : null,
+            metadata_json: {
+              operacion_idempotente_id: 71,
+              verificacion_final: estado.pendientes ? null : estado,
+            },
+          },
+        }),
+      );
+      await page.route(api + "/43/grupos**", (route) =>
+        route.fulfill({
+          json: { items: [], total: 5, page: 1, per_page: 2, total_pages: 3 },
+        }),
+      );
+      await page.route(api + "/43/verificar-estado**", (route) => {
+        estado.pendientes = 0;
+        estado.autorizados = 2;
+        lote.estado = "autorizado_parcial";
+        lote.grupos_emitidos = 2;
+        lote.grupos_fallidos = 3;
+        return route.fulfill({ json: estado });
+      });
+      let envios = 0;
+      let vencido = false;
+      await page.route(api + "/43/plan-remanente**", (route) => {
+        expect(route.request().url()).toContain("operacion_id=71");
+        const bloqueo = estado.pendientes
+          ? "Primero completá la verificación del lote."
+          : vencido
+            ? "La fecha de emisión queda fuera de la ventana de ARCA."
+            : null;
+        return route.fulfill({
+          json: {
+            lote_id: 43,
+            operacion_id: 71,
+            bloqueo,
+            confirmacion_fecha_fiscal: bloqueo ? null : "seleccion-43",
+            mensaje_confirmacion_fecha_fiscal: bloqueo
+              ? null
+              : "Está seguro que quiere emitir comprobantes con fecha 10/12/2026? Recuerde que luego no podrá emitir comprobantes con fecha anterior para ese mismo punto de venta.",
+            comprobantes: [405, 901].map((grupo_id, i) => ({
+              grupo_id,
+              referencia: "Servicio " + (i + 1),
+              filas: i ? [6, 7] : [5],
+              receptor: "Receptor de prueba " + (i + 1),
+              fecha_emision: "2026-12-10",
+              fecha_servicio_desde: "2026-11-01",
+              fecha_servicio_hasta: "2026-11-30",
+              fecha_vto_pago: "2026-12-20",
+              concepto: 2,
+              punto_venta: 4,
+              tipo_comprobante: 6,
+              descripciones: ["Mantenimiento mensual"],
+              total: "1250.15",
+              moneda: "PES",
+            })),
+            totales_por_moneda: { PES: "2500.30" },
+          },
+        });
+      });
+      await page.route(api + "/43/reintentar-fallidos**", async (route) => {
+        envios++;
+        const req = route.request();
+        expect(req.url()).toContain("background=true");
+        expect(req.headers()["x-idempotency-key"]).toBeTruthy();
+        expect(req.headers()["x-confirmacion-fecha-fiscal"]).toBe(
+          "seleccion-43",
+        );
+        expect(req.postDataJSON()).toEqual({
+          grupo_ids: [405, 901],
+          operacion_remanente_id: 71,
+        });
+        lote.estado = "en_cola";
+        await route.fulfill({ json: { lote, mensaje: "En cola." } });
+      });
+      await page
+        .getByRole("button", { name: "Actualizar", exact: true })
+        .click();
+      await page.getByTestId("lote-reciente-43").press("Enter");
+      const panel = page.getByTestId("resolucion-pendientes-lote");
+      await panel.locator("summary").first().press("Enter");
+      const abrir = panel.getByRole("button", {
+        name: "Revisar comprobantes sin enviar",
+      });
+      const revision = panel.locator(
+        "section[aria-labelledby=titulo-remanente]",
+      );
+      const confirmar = revision.getByRole("button", {
+        name: "Confirmar y emitir solo esta selección",
+      });
+      const cerrar = revision.getByRole("button", { name: "Cerrar revisión" });
+      await abrir.press("Enter");
+      await expect(revision.getByRole("heading")).toBeFocused();
+      await expect(revision).toContainText("Filas 6, 7 del Excel");
+      await expect(revision).toContainText("Total sin enviar $ 2.500,30");
+      await expect(revision).toContainText("Primero completá");
+      await expect(confirmar).toHaveCount(0);
+      await cerrar.click();
+      await expect(abrir).toBeFocused();
+      await abrir.click();
+      await panel.getByRole("button", { name: "Verificar estado" }).click();
+      await expect(confirmar).toBeVisible();
+      await expect(
+        panel.getByRole("button", { name: "Reintentar fallidos" }),
+      ).toBeDisabled();
+      expect(
+        await revision.evaluate((el) => el.scrollWidth <= el.clientWidth),
+      ).toBe(true);
+      await page
+        .getByText("Verificación del lote", { exact: true })
+        .waitFor({ state: "hidden", timeout: 10000 });
+      await revision.screenshot({
+        path: test.info().outputPath("remanente.png"),
+      });
+      expect(envios).toBe(0);
+      if (ancho === 390) {
+        await cerrar.click();
+        vencido = true;
+        await abrir.click();
+        await expect(revision).toContainText("fuera de la ventana");
+        await expect(confirmar).toHaveCount(0);
+        await page.getByLabel(/emisor activo/i).selectOption("2");
+        await expect(revision).toHaveCount(0);
+        expect(envios).toBe(0);
+      } else {
+        await confirmar.dblclick();
+        await expect(revision).toHaveCount(0);
+        expect(envios).toBe(1);
+      }
+    });
+
     test(`permite revisar y confirmar solo el tramo reservado a ${ancho} px`, async ({
       page,
     }) => {

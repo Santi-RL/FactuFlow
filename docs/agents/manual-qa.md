@@ -501,6 +501,11 @@ estos fallos ni pedir CAE reales como smoke productivo.
 Con ARCA simulada, abrir el lote A/B/C/D del [diseño fiscal](pf-02-04-reconciliacion-integral-design.md#recuperación-moderna-de-lotes).
 Verificar B desde dos sesiones, dejar que C siga inconcluso y reabrir el detalle.
 Comprobar que B tiene un único comprobante y puede abrirse desde Comprobantes,
-que C conserva la guarda y que D figura sin enviar. Resolver C y revisar que
-sólo D pueda volver a seleccionarse con confirmación fiscal. Repetir con el
-pendiente en otra página, por teclado y en pantalla pequeña.
+que C conserva la guarda y que D figura sin enviar. Abrir **Revisar
+comprobantes sin enviar** durante la consulta. Solo debe aparecer D con
+sus filas, fecha e importe, sin opción de emitir. Cerrar y volver al lote.
+Resolver C y revisar que únicamente D quede en la confirmación separada.
+Probar un rechazo anterior, vencimiento, cambio de emisor y dos confirmaciones
+simultáneas. Comprobar que el vencimiento impide confirmar y que solo se
+encola una vez la selección vigente. Repetir con el pendiente en otra página,
+por teclado y en pantalla pequeña.

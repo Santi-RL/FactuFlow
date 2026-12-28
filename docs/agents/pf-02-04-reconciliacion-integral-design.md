@@ -618,6 +618,8 @@ El sublote se cierra por el flujo de verificación existente a medida que se
 acreditan los CAE. El remanente acreditado como sin enviar requiere su propia
 selección y confirmación. La reanudación conserva la fecha fiscal congelada
 del sublote y no modifica la fecha del remanente.
+La [selección de los nunca enviados](pf-02-remanente.md) excluye además
+los comprobantes enviados en intentos anteriores.
 
 ### Aceptación del corte de lotes
 

@@ -71,8 +71,11 @@ y registrar el comprobante original en una transacción. En los lotes, el
 recupera los comprobantes confirmados y conserva pendientes los resultados
 inciertos. El [flujo de reservas](pf-02-reanudacion-reservas.md) separa
 la consulta en segundo plano de la confirmación de un tramo desde el lote.
-Los cambios de fuente permanecen en revisión. El reintento del remanente
-requiere una nueva confirmación fiscal. El [plazo de emisión](pf-02-plazo-emision.md)
+Los cambios de fuente permanecen en revisión. La
+[revisión de los nunca enviados](pf-02-remanente.md) se puede abrir durante
+la verificación. Solo se habilita el envío tras el cierre, con los datos
+originales y una nueva confirmación fiscal de esa selección.
+El [plazo de emisión](pf-02-plazo-emision.md)
 se comprueba con el día argentino hasta el despacho de cada solicitud.
 La revisión, el detalle y el PDF comparten el
 [precio unitario legible](pf-17-13-formato-argentino-design.md).

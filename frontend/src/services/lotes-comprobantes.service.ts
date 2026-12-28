@@ -4,6 +4,7 @@ import type {
   LoteComprobanteDetalle,
   VerificacionLote,
   PlanReanudacion,
+  PlanRemanente,
   LoteComprobanteSeguimiento,
   DuplicadosCoincidenciasPage,
   LoteComprobanteGruposPage,
@@ -54,6 +55,14 @@ class LotesComprobantesService {
       `/api/lotes-comprobantes/${id}/verificar-estado`,
       null,
       { params: { operacion_id: operacionId, despues, background: despues === 0 } },
+    );
+    return response.data;
+  }
+
+  async planRemanente(id: number, operacionId: number) {
+    const response = await apiClient.get<PlanRemanente>(
+      `/api/lotes-comprobantes/${id}/plan-remanente`,
+      { params: { operacion_id: operacionId } },
     );
     return response.data;
   }
@@ -192,10 +201,13 @@ class LotesComprobantesService {
     confirmacionFechaFiscal: string,
     idempotencyKey: string,
     confirmacionDuplicadoLogico?: string,
+    operacionRemanenteId?: number,
   ): Promise<LoteAccionResponse> {
+    if (operacionRemanenteId !== undefined && !grupoIds.length)
+      throw new Error("La selección de comprobantes sin enviar está vacía.");
     const response = await apiClient.post<LoteAccionResponse>(
       `/api/lotes-comprobantes/${id}/reintentar-fallidos`,
-      { grupo_ids: grupoIds },
+      { grupo_ids: grupoIds, operacion_remanente_id: operacionRemanenteId },
       {
         params: { background: true },
         headers: {

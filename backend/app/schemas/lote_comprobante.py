@@ -362,6 +362,36 @@ class LoteGrupoIdsRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     grupo_ids: list[int] = Field(default_factory=list)
+    operacion_remanente_id: int | None = Field(None, strict=True, gt=0)
+
+
+class ComprobanteRemanente(BaseModel):
+    grupo_id: int
+    referencia: str
+    filas: list[int]
+    fecha_emision: date
+    concepto: int
+    punto_venta: int
+    tipo_comprobante: int
+    fecha_servicio_desde: date | None
+    fecha_servicio_hasta: date | None
+    fecha_vto_pago: date | None
+    receptor: str
+    descripciones: list[str]
+    moneda: str
+    total: Decimal
+
+
+class PlanRemanenteLote(BaseModel):
+    """Selección íntegra sin envío acreditado en ninguna operación previa."""
+
+    lote_id: int
+    operacion_id: int
+    comprobantes: list[ComprobanteRemanente]
+    totales_por_moneda: dict[str, Decimal]
+    bloqueo: str | None = None
+    confirmacion_fecha_fiscal: str | None = None
+    mensaje_confirmacion_fecha_fiscal: str | None = None
 
 
 class LoteDescartarGruposRequest(BaseModel):

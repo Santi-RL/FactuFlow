@@ -635,6 +635,15 @@ excepcionales con la revisión normal del lote:
   volvé a **Verificar estado** antes de decidir cómo continuar.
   **Sin enviar** identifica comprobantes que quedaron fuera del envío.
   Esos comprobantes no forman parte del tramo reservado.
+- **Revisar comprobantes sin enviar** muestra los que nunca llegaron a ARCA.
+  Podés revisar las referencias, las filas del Excel, los destinatarios,
+  las fechas y los importes de todas las páginas mientras se verifica el
+  resto. Si hubo un rechazo anterior, el comprobante queda fuera de esta
+  selección. **Cerrar revisión** no emite nada. Podés volver al mismo lote.
+  Cuando termine la verificación, revisá el total y el punto de venta.
+  **Confirmar y emitir solo esta selección** pide la emisión en segundo plano
+  con los datos originales. Si la fecha venció, esta opción queda bloqueada.
+  Consultá el resultado del lote para saber cuáles se emitieron.
 - **Reintentar fallidos** abarca todos los comprobantes fallidos habilitados
   del lote, incluso los de otras páginas. Si querés reintentar solo algunos,
   cancelá antes de confirmar. El procesamiento continúa en segundo plano.

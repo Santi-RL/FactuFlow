@@ -66,6 +66,7 @@ from app.schemas.lote_comprobante import (
     LoteReconciliacionExternaRequest,
     LoteValidacionResponse,
     PlanReanudacionLote,
+    PlanRemanenteLote,
 )
 from app.services.facturacion_service import (
     FaseSolicitudArca,
@@ -341,6 +342,21 @@ async def _resolver_operacion_lote(
             empresa_id=empresa_id,
             material_rece=material_rece,
         ) as contextos_rece:
+            if "operacion_remanente_id" in payload:
+                # Ya se bloquearon los grupos. La reserva de duplicados toma el
+                # lote antes de los grupos. No esperar su fila al insertar la FK.
+                disponible = await db.scalar(
+                    select(LoteComprobante.id)
+                    .where(
+                        LoteComprobante.id == lote_id,
+                        LoteComprobante.empresa_id == empresa_id,
+                    )
+                    .with_for_update(read=True, key_share=True, skip_locked=True)
+                )
+                if disponible is None:
+                    raise LoteComprobanteConflictoError(
+                        "Otra operación está actualizando el lote. Revisá su estado."
+                    )
             operacion, creada = await idempotencia.obtener_o_crear_operacion(
                 empresa_id=empresa_id,
                 usuario_id=usuario_id,
@@ -1635,6 +1651,18 @@ async def reintentar_fallidos_lote(
     current_user_nombre = current_user.nombre
     fase_solicitud_arca = FaseSolicitudArca()
     grupo_ids = request_body.grupo_ids or None
+    origen = request_body.operacion_remanente_id
+    if origen is not None and (
+        not background
+        or not grupo_ids
+        or len(grupo_ids) != len(set(grupo_ids))
+        or not x_idempotency_key
+        or not x_confirmacion_fecha_fiscal
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Revisá y confirmá la selección completa de comprobantes sin enviar.",
+        )
     idempotencia: IdempotenciaFiscalService | None = None
     operacion: OperacionIdempotente | None = None
     operacion_id_durable: int | None = None
@@ -1671,6 +1699,9 @@ async def reintentar_fallidos_lote(
         }
         if background:
             payload_operacion["background"] = True
+        if origen is not None:
+            payload_operacion["operacion_remanente_id"] = origen
+        operacion_replay = None
         if x_idempotency_key:
             idempotencia_replay = IdempotenciaFiscalService(db)
             payload_hash_replay = idempotencia_replay.calcular_payload_hash(
@@ -1705,6 +1736,26 @@ async def reintentar_fallidos_lote(
                     lote_id=lote_id,
                     empresa_id=empresa_activa_id,
                 )
+        if (
+            origen is not None
+            and operacion_replay is not None
+            and operacion_replay.usuario_id != current_user_id
+        ):
+            raise HTTPException(
+                status_code=409, detail="La confirmación pertenece a otro operador."
+            )
+        if origen is not None and operacion_replay is None:
+            try:
+                await ReconciliacionLoteService(db).exigir_remanente(
+                    lote_id,
+                    empresa_activa_id,
+                    current_user_id,
+                    origen,
+                    grupo_ids,
+                    confirmacion=x_confirmacion_fecha_fiscal,
+                )
+            except PermissionError as exc:
+                raise HTTPException(status_code=403, detail=str(exc)) from exc
         if background and not ensure_lote_worker_running(request.app):
             raise HTTPException(
                 status_code=503,
@@ -1923,6 +1974,7 @@ async def reintentar_fallidos_lote(
         if background:
             lote = await service.encolar_reintento(
                 lote_id=lote_id,
+                operacion_remanente_id=origen,
                 empresa_id=empresa_activa_id,
                 operacion_id=operacion_id_durable,
                 material_rece=material_rece,
@@ -2085,6 +2137,25 @@ async def reintentar_fallidos_lote(
             raise _error_db_pre_arca_lote_bloqueado()
         raise _error_db_post_arca_lote()
     return respuesta
+
+
+@router.get("/{lote_id}/plan-remanente", response_model=PlanRemanenteLote)
+async def preparar_remanente_lote(
+    lote_id: int,
+    operacion_id: int = Query(..., gt=0),
+    db: AsyncSession = Depends(get_db),
+    current_user: Usuario = Depends(get_current_empresa_user),
+    empresa_activa_id: int = Depends(get_current_empresa_id),
+):
+    """Revisa los comprobantes nunca enviados sin modificar el lote."""
+    try:
+        return await ReconciliacionLoteService(db).preparar_remanente(
+            lote_id, empresa_activa_id, current_user.id, operacion_id
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except LoteComprobanteConflictoError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @router.get("/{lote_id}/plan-reanudacion", response_model=PlanReanudacionLote)

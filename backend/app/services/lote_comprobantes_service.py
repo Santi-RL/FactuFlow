@@ -1498,6 +1498,10 @@ class LoteComprobantesService:
             }
             for row in rows
         ]
+        return self.material_de_grupos(grupos)
+
+    @staticmethod
+    def material_de_grupos(grupos):
         encoded = json.dumps(
             grupos,
             sort_keys=True,
@@ -1610,6 +1614,7 @@ class LoteComprobantesService:
         material_rece: dict,
         contextos_rece: list,
         confirmacion_duplicado_logico: bool,
+        operacion_remanente_id: int | None = None,
     ):
         lote = await self.obtener_lote_resumen(lote_id, empresa_id)
         owner = (lote.metadata_json or {}).get("operacion_idempotente_id")
@@ -1618,7 +1623,8 @@ class LoteComprobantesService:
             empresa_id=empresa_id,
             grupo_id=material_rece["grupo_ids"][0],
             operacion_id=operacion_id,
-            owner_metadata_esperado=owner,
+            owner_metadata_esperado=operacion_remanente_id or owner,
+            operacion_remanente_id=operacion_remanente_id,
             contextos_esperados=contextos_rece,
             material_rece_confirmado=material_rece,
             confirmacion_duplicado_logico=confirmacion_duplicado_logico,
@@ -3256,6 +3262,7 @@ class LoteComprobantesService:
         confirmacion_duplicado_logico: bool,
         solo_revalidar: bool = False,
         encolar: bool = False,
+        operacion_remanente_id: int | None = None,
     ) -> tuple[
         LoteComprobanteGrupo | None,
         list[ContextoElegibilidadRece],
@@ -3623,6 +3630,32 @@ class LoteComprobantesService:
 
                 if encolar:
                     self._validar_lote_resoluble(lote)
+                    if operacion_remanente_id is not None:
+                        from app.services.reconciliacion_lote_service import (
+                            ReconciliacionLoteService,
+                        )
+
+                        try:
+                            await ReconciliacionLoteService(self.db).exigir_remanente(
+                                lote_id,
+                                empresa_id,
+                                operacion.usuario_id,
+                                operacion_remanente_id,
+                                grupo_ids_material,
+                                reserva_id=operacion_id,
+                            )
+                        except PermissionError as exc:
+                            raise LoteComprobanteConflictoError(str(exc)) from exc
+                        self._registrar_evento_lote(
+                            lote_id,
+                            "remanente_encolado",
+                            operacion.usuario_id,
+                            metadata_json={
+                                "operacion_origen_id": operacion_remanente_id,
+                                "operacion_id": operacion_id,
+                                "grupo_ids": sorted(grupo_ids_material),
+                            },
+                        )
                     # Ningún pendiente fuera de la selección puede entrar en el worker.
                     pendientes_ajenos = await self.db.scalar(
                         select(LoteComprobanteGrupo.id)
