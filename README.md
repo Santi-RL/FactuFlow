@@ -57,10 +57,9 @@ Capacidades actuales:
 FactuFlow es una herramienta para facturar. No está planificado incorporar
 manejo de cuentas corrientes, stock ni catálogos como módulos del producto.
 
-Las integraciones externas quedan como evolución futura, posterior a tener la
-facturación madura y productiva estable. Su objetivo será obtener datos desde
-otras fuentes o aplicaciones, o enviar datos hacia ellas, aprovechando la API
-del sistema.
+Las integraciones futuras deben resolver tareas concretas de facturación
+por emisor. Cada intercambio mediante la API deberá preservar permisos,
+confirmaciones fiscales, trazabilidad y los datos mínimos necesarios.
 
 El modelo multiemisor vigente permite que una instalación administre varios
 emisores, siempre con uno activo explícito por vez. Los administradores pueden

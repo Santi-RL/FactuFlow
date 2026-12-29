@@ -20,6 +20,7 @@ from app.core.database import (
 )
 from app.models.lote_comprobante import LoteComprobante
 from app.services.facturacion_service import FaseSolicitudArca
+from app.services import verificacion_lotes_worker
 from app.services.lote_comprobantes_service import (
     LoteComprobantesService,
     LoteComprobanteError,
@@ -196,6 +197,7 @@ class LoteWorker:
                 .limit(settings.batch_worker_batch_size)
             )
             pendientes = result.all()
+            verificacion = await verificacion_lotes_worker.proxima(db)
 
         lotes_procesados = 0
         tuvo_error = False
@@ -271,6 +273,18 @@ class LoteWorker:
                     logger.error(
                         "No se pudo procesar lote_id=%s tipo_error=%s",
                         lote_id,
+                        type(exc).__name__,
+                    )
+
+        if verificacion is not None:
+            async with WorkerSessionLocal() as db:
+                await acquire_database_connection(db, "worker")
+                try:
+                    await verificacion_lotes_worker.procesar_pagina(db, verificacion)
+                except Exception as exc:
+                    tuvo_error = True
+                    logger.error(
+                        "Verificación de lote interrumpida, tipo_error=%s",
                         type(exc).__name__,
                     )
 

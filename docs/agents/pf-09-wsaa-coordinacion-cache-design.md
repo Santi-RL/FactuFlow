@@ -2,8 +2,8 @@
 
 Fecha: 03/10/2026.
 
-Estado: planificación aceptada; implementación pendiente. P2 de confiabilidad,
-Después 2; elevable ante un bloqueo operativo acreditado.
+Estado: planificación aceptada. P2 de confiabilidad, elevable ante un
+bloqueo operativo acreditado. El [roadmap](../../ROADMAP.md) fija el orden.
 
 ## Problema y resultado
 

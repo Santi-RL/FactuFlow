@@ -1,6 +1,6 @@
 # Documentación para agentes
 
-Última revisión: 21/12/2026
+Última revisión: 28/12/2026
 
 Este índice evita reconstruir el proyecto leyendo historia irrelevante. Abrir
 sólo la fuente que gobierna la tarea actual.
@@ -24,7 +24,7 @@ Ninguna release o tag prueba por sí solo el estado de una instalación.
 ### Continuar donde quedamos
 
 1. `current-status.md`;
-2. primer ítem de `ROADMAP.md`;
+2. primer resultado de «Ahora» en `ROADMAP.md`;
 3. diseño enlazado por ese ítem;
 4. `git status --short --branch` y sincronía con `origin/main`.
 
@@ -82,9 +82,12 @@ o reduce una protección, detener la decisión e involucrar al usuario.
   [importes y previsualización fiscal común](pf-03-04-importes-previsualizacion-design.md).
   Separa corrección P1 implementada de admisibilidad/revisión, ampliación P2 de categorías y
   consumo por plantillas; preserva redondeos PF-03B.
+- PF-02. El [control del plazo de emisión](pf-02-plazo-emision.md) cubre el
+  cambio de día durante la preparación, el registro y la espera del envío.
 - PF-02/PF-04. La [reconciliación fiscal integral](pf-02-04-reconciliacion-integral-design.md)
   abarca la recuperación legacy, individual y por grupo.
-  Distingue comparación legacy P1 de snapshot/recuperación moderna P2.
+  Distingue la comparación anterior y el cierre moderno implementados del
+  [recorrido P1 de lotes](development-portfolio.md#recuperación-de-lotes-de-emisión-masiva).
   El primer corte P2 incorpora evidencia previa versionada y comparación pura;
   el [segundo corte](pf-04-lecturas-historicas-design.md) implementa las
   lecturas históricas de emisor/punto. El

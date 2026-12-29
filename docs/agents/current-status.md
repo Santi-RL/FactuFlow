@@ -13,8 +13,7 @@ El estado desplegado autoritativo vive en el plano de control `VPS Hostinger` /
 
 - La release publicada más reciente es `v0.3.19`. Incluye validación de
   puntos y reservas al cargar lotes, resultados de emisión diferenciados,
-  recuperación por tramos y mejoras de PDF. El seguimiento automático de
-  la verificación en segundo plano continúa en el roadmap.
+  recuperación por tramos mediante la API y mejoras de PDF.
   El [dossier](../project/releases/v0.3.19-candidate.md) conserva el alcance,
   la revisión, la CI y el retorno del corte.
 - FastAPI, Vue 3 y persistencia SQLAlchemy; Alembic es el camino canónico de
@@ -45,9 +44,9 @@ El estado desplegado autoritativo vive en el plano de control `VPS Hostinger` /
 | Acceso y recuperación | Presupuesto de login previo a bcrypt, recuperación asistida y sesiones nuevas vinculadas a la credencial verificada, con compatibilidad legacy. [SC-08](sc-08-login-recuperacion-design.md), [SC-11](sc-11-login-reset-design.md) |
 | Respaldo | PF-11/PF-15 conserva evidencia externa y señal administrativa de Sistema; cobertura actual desconocida. No garantiza un respaldo actual ni crea otro journal. [Contrato](pf-11-15-recuperacion-trazabilidad-design.md) |
 
-El mantenimiento publicado se resume en la sección `v0.3.9` del
-[`CHANGELOG.md`](../../CHANGELOG.md), con antecedentes en el
-[análisis](../project/analysis/dependencias-2026-10.md). No acredita una instalación.
+El mantenimiento publicado se consulta en el [historial](../../CHANGELOG.md)
+y sus dossiers. Los antecedentes del [análisis de dependencias](../project/analysis/dependencias-2026-10.md)
+describen sus propios cortes. Ninguno acredita una instalación.
 Versiones, comandos y políticas de pruebas se consultan en sus archivos dueños y
 en [testing](testing.md).
 
@@ -70,7 +69,19 @@ permite retomar la verificación desde Comprobantes, acreditar la autorización
 y registrar el comprobante original en una transacción. En los lotes, el
 [cierre por grupo](pf-02-04-reconciliacion-integral-design.md#recuperación-moderna-de-lotes)
 recupera los comprobantes confirmados y conserva pendientes los resultados
-inciertos. El reintento del remanente requiere una nueva confirmación fiscal.
+inciertos. El [flujo de reservas](pf-02-reanudacion-reservas.md) separa
+la consulta en segundo plano de la confirmación de un tramo desde el lote.
+Los cambios de fuente permanecen en revisión. La
+[revisión de los nunca enviados](pf-02-remanente.md) se puede abrir durante
+la verificación. Solo se habilita el envío tras el cierre, con los datos
+originales y una nueva confirmación fiscal de esa selección.
+Al reabrir, la [continuidad del punto de venta](pf-02-remanente.md#reapertura-y-comprobación-del-punto-de-venta)
+se acredita con el mismo criterio que para las reservas. La revisión
+comprueba la serie y el punto antes de ofrecer la confirmación. La pantalla
+separa los fallidos de los comprobantes sin enviar y distingue la página
+del conjunto del lote.
+El [plazo de emisión](pf-02-plazo-emision.md)
+se comprueba con el día argentino hasta el despacho de cada solicitud.
 La revisión, el detalle y el PDF comparten el
 [precio unitario legible](pf-17-13-formato-argentino-design.md).
 Los formularios muestran fechas argentinas y transmiten ISO. Los reportes y los
@@ -89,20 +100,19 @@ publicar o desplegar; cada operación conserva su alcance autorizado.
 - Antes de usar un formato antiguo para una nueva importación, revisar tipo
   documental y condición IVA explícitos según PF-13. La adaptación del formato
   seleccionado sigue pendiente y no modifica lotes anteriores.
-- El análisis de alícuotas por fila está anotado para la próxima versión,
-  sin prioridad de implementación ni cambios de configuración autorizados.
+- La comparación entre IVA fijo y por fila sigue como análisis, sin
+  compromiso de versión ni cambios de configuración autorizados.
 - La revisión visual local acordada para la [UI de lotes](pf-17-lotes-ui-design.md)
   precede a publicar esa implementación; no queda cerrada por otros controles.
-- El cierre operativo aceptado de v0.3.8 tiene su evidencia en el plano de
-  control. No repetir aquel preflight o ensayo sin una nueva operación o
-  evidencia que lo justifique; una operación nueva exige su respaldo y controles
-  aplicables. No inferir la cobertura actual desde una aceptación histórica.
+- Cada operación requiere su respaldo y controles aplicables. El historial
+  de una instalación se consulta en el plano de control.
 
 ## Cómo retomar
 
 1. Revisar estado de Git y sincronía con `origin/main`, preservando cambios ajenos.
-2. Leer `VISION.md`, Ahora 1 del roadmap y la
-   [aceptación del corte de recuperación de lotes](development-portfolio.md#recuperación-de-lotes-de-emisión-masiva).
+2. Leer `VISION.md`, el primer P1 del roadmap y la
+   [aceptación de recuperación](development-portfolio.md#recuperación-de-lotes-de-emisión-masiva).
+   Distinguir la revalidación de reservas del seguimiento de consultas.
 3. Usar el [índice de agentes](README.md) para abrir sólo contratos/runbooks
    aplicables; completar el checklist fiscal antes de implementar si corresponde.
 4. No consultar ni modificar producción sin autorización explícita y el

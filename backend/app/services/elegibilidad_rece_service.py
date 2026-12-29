@@ -10,7 +10,7 @@ import threading
 import weakref
 from collections.abc import AsyncIterator, Callable
 from contextlib import AsyncExitStack, asynccontextmanager, nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, timezone
 from typing import Literal
 
@@ -27,7 +27,11 @@ from app.models.elegibilidad_rece import (
 )
 from app.models.empresa import Empresa
 from app.models.idempotencia_fiscal import IntentoEmisionFiscal, OperacionIdempotente
-from app.models.lote_comprobante import LoteComprobante, LoteComprobanteGrupo
+from app.models.lote_comprobante import (
+    LoteComprobante,
+    LoteComprobanteEvento,
+    LoteComprobanteGrupo,
+)
 from app.models.punto_venta import PuntoVenta
 from app.models.usuario import Usuario
 from app.services.constancia_puntos_venta_service import (
@@ -94,6 +98,9 @@ class ContextoElegibilidadRece:
     ambiente: str
     elegibilidad_revision_id: int
     punto_venta_revision_fiscal: int
+
+    # Prueba transitoria del remanente. La huella y las FK conservan la revisión original.
+    sistema_remanente: str | None = None
 
     def material_digest(self) -> dict[str, int | str]:
         """Serializa el snapshot con tipos y claves canónicos."""
@@ -1364,7 +1371,7 @@ class ElegibilidadReceService:
         )
         if bloquear:
             stmt = stmt.with_for_update()
-        result = await self.db.execute(stmt)
+        result = await self.db.execute(stmt.execution_options(populate_existing=True))
         row = result.one_or_none()
         if row is None:
             raise ElegibilidadReceError()
@@ -1532,6 +1539,147 @@ class ElegibilidadReceService:
         await self.db.flush()
         return digest
 
+    async def revisiones_compatibles(
+        self,
+        inicio: int,
+        actual: ContextoElegibilidadRece,
+        sistema_arca: str,
+        cuit: str,
+    ) -> bool:
+        """Prueba común para reservas y remanentes. Se repite bajo bloqueo antes de emitir."""
+        Revision = PuntoVentaElegibilidadReceRevision
+        revision = await self.db.get(Revision, inicio, populate_existing=True)
+        if revision is None:
+            return False
+        if revision.fuente == "constancia_arca_atestada":
+            # La constancia histórica solo es admisible por identidad exacta.
+            return inicio == actual.elegibilidad_revision_id
+
+        sistema = await self.db.scalar(
+            select(PuntoVenta.sistema).where(
+                PuntoVenta.id == actual.punto_venta_id,
+                PuntoVenta.empresa_id == actual.empresa_id,
+            )
+        )
+        if sistema != sistema_arca:
+            return False
+        # UNIQUE (punto, ambiente, revisión) y cabeza bajo lock. Un salto,
+        # cambio temporal o evidencia de otra fuente impiden la equivalencia.
+        historial = await self.db.scalars(
+            select(Revision)
+            .where(
+                Revision.empresa_id == actual.empresa_id,
+                Revision.punto_venta_id == actual.punto_venta_id,
+                Revision.ambiente == actual.ambiente,
+                Revision.revision >= revision.revision,
+            )
+            .order_by(Revision.revision)
+            .execution_options(populate_existing=True)
+        )
+        ultima = None
+        for numero, observacion in enumerate(historial, start=revision.revision):
+            if (
+                (ultima is None and observacion.id != inicio)
+                or observacion.revision != numero
+                or observacion.estado != "verificado_rece"
+                or observacion.fuente != "sincronizacion_wsfe"
+                or observacion.evidencia_tipo != "wsfe_param_get_ptos_venta_v1"
+                or observacion.clasificador_version != CLASIFICADOR_WSFE_VERSION
+                or observacion.empresa_cuit_snapshot != cuit
+                or observacion.punto_venta_numero_snapshot != actual.punto_venta_numero
+                or observacion.punto_revision_fiscal
+                != actual.punto_venta_revision_fiscal
+                or observacion.verificado_en is None
+                or not observacion.actor_usuario_id_snapshot
+            ):
+                return False
+            ultima = observacion.id
+        return ultima == actual.elegibilidad_revision_id
+
+    async def comprobar_revision_remanente(
+        self, actual: ContextoElegibilidadRece, original_id: int, sistema: str | None
+    ) -> ContextoElegibilidadRece:
+        if sistema is None:
+            return actual
+        cuit = await self.db.scalar(
+            select(Empresa.cuit).where(Empresa.id == actual.empresa_id)
+        )
+        if (
+            not sistema
+            or not cuit
+            or not await self.revisiones_compatibles(original_id, actual, sistema, cuit)
+        ):
+            raise ElegibilidadReceError(
+                "Cambió la habilitación del punto de venta o no se pudo comprobar su continuidad. "
+                "Revisá el punto de venta con el responsable de la instalación."
+            )
+        return replace(
+            actual, elegibilidad_revision_id=original_id, sistema_remanente=sistema
+        )
+
+    async def coincide_contexto(
+        self, actual: ContextoElegibilidadRece, esperado: ContextoElegibilidadRece
+    ) -> bool:
+        return (
+            await self.comprobar_revision_remanente(
+                actual, esperado.elegibilidad_revision_id, esperado.sistema_remanente
+            )
+            == esperado
+        )
+
+    async def sistemas_remanente_encolado(
+        self, operacion_id: int, lote_id: int, empresa_id: int
+    ) -> dict[int, str] | None:
+        """La excepción sólo alcanza al dueño y la selección del evento atómico."""
+        meta = await self.db.scalar(
+            select(LoteComprobante.metadata_json).where(
+                LoteComprobante.id == lote_id, LoteComprobante.empresa_id == empresa_id
+            )
+        )
+        if (meta or {}).get("remanente_operacion_id") != operacion_id:
+            return None
+        eventos = [
+            e
+            for e in await self.db.scalars(
+                select(LoteComprobanteEvento.metadata_json).where(
+                    LoteComprobanteEvento.lote_id == lote_id,
+                    LoteComprobanteEvento.accion == "remanente_encolado",
+                )
+            )
+            if isinstance(e, dict) and e.get("operacion_id") == operacion_id
+        ]
+        material = meta.get("pf19b_rece_material") or {}
+        origen = (meta.get("verificacion_final") or {}).get("operacion_id")
+        if (
+            not origen
+            or not meta.get("reintento_background")
+            or meta.get("operacion_idempotente_id") != operacion_id
+            or len(eventos) != 1
+            or eventos[0].get("operacion_origen_id") != origen
+            or eventos[0].get("grupo_ids") != sorted(material.get("grupo_ids") or [])
+        ):
+            raise ElegibilidadReceError()
+        puntos = eventos[0].get("puntos") or []
+        if not isinstance(puntos, list) or not all(
+            isinstance(p, dict)
+            and isinstance(p.get("punto_venta_id"), int)
+            and isinstance(p.get("sistema_arca"), str)
+            and p["sistema_arca"]
+            and p.get("revision_comprobada_id")
+            and p.get("revision_original_id")
+            for p in puntos
+        ):
+            raise ElegibilidadReceError()
+        sistemas = {p["punto_venta_id"]: p["sistema_arca"] for p in puntos}
+        if len(sistemas) != len(puntos) or {
+            (p["punto_venta_id"], p["revision_original_id"]) for p in puntos
+        } != {
+            (g["punto_venta_id"], g["elegibilidad_revision_id"])
+            for g in material["grupos"]
+        }:
+            raise ElegibilidadReceError()
+        return sistemas
+
     async def validar_operacion_para_continuar(
         self,
         *,
@@ -1571,12 +1719,38 @@ class ElegibilidadReceService:
             )
             for asociacion in asociaciones
         ]
+        sistemas = {
+            c.punto_venta_id: c.sistema_remanente
+            for c in contextos_esperados or ()
+            if c.sistema_remanente is not None
+        }
+        if (
+            contextos_esperados is None
+            and operacion.lote_id
+            and operacion.tipo_operacion == "reintentar_fallidos_lote"
+        ):
+            sistemas = (
+                await self.sistemas_remanente_encolado(
+                    operacion_id, operacion.lote_id, empresa_id
+                )
+                or {}
+            )
+        if sistemas and (
+            operacion.tipo_operacion != "reintentar_fallidos_lote"
+            or not operacion.lote_id
+        ):
+            raise ElegibilidadReceError()
         actuales: list[ContextoElegibilidadRece] = []
         for contexto in contextos:
             actual = await self.exigir_contexto_actual(
                 empresa_id=contexto.empresa_id,
                 punto_venta_id=contexto.punto_venta_id,
                 ambiente=contexto.ambiente,
+            )
+            actual = await self.comprobar_revision_remanente(
+                actual,
+                contexto.elegibilidad_revision_id,
+                sistemas.get(contexto.punto_venta_id),
             )
             if (
                 actual.elegibilidad_revision_id != contexto.elegibilidad_revision_id
@@ -1609,9 +1783,11 @@ class ElegibilidadReceService:
         grupo_ids: list[int],
         tipo_comprobante_por_grupo: dict[int, int],
         material_confirmado: list[dict[str, object]],
+        sistemas_remanente: dict[int, str] | None = None,
         bloquear: bool = False,
     ) -> list[ContextoElegibilidadRece]:
         """Valida sin filtrado la membresía y snapshots de grupos confirmados."""
+        revisados = {}
         ids_esperados = set(grupo_ids)
         if not ids_esperados or len(ids_esperados) != len(grupo_ids):
             raise ElegibilidadReceError(
@@ -1702,13 +1878,30 @@ class ElegibilidadReceService:
                 raise ElegibilidadReceError(
                     "El payload fiscal del grupo no coincide con su snapshot RECE."
                 )
-            actual = await self.exigir_contexto_preautorizacion(
-                empresa_id=empresa_id,
-                punto_venta_id=grupo.punto_venta_id,
-                ambiente=grupo.ambiente,
-                tipo_comprobante=tipo_comprobante,
-                bloquear=bloquear,
+            clave = (
+                grupo.punto_venta_id,
+                grupo.ambiente,
+                tipo_comprobante,
+                grupo.punto_venta_elegibilidad_revision_id,
             )
+            if clave not in revisados:
+                actual = await self.exigir_contexto_preautorizacion(
+                    empresa_id=empresa_id,
+                    punto_venta_id=grupo.punto_venta_id,
+                    ambiente=grupo.ambiente,
+                    tipo_comprobante=tipo_comprobante,
+                    bloquear=bloquear,
+                )
+                if sistemas_remanente is not None:
+                    if not sistemas_remanente.get(grupo.punto_venta_id):
+                        raise ElegibilidadReceError()
+                    actual = await self.comprobar_revision_remanente(
+                        actual,
+                        grupo.punto_venta_elegibilidad_revision_id,
+                        sistemas_remanente[grupo.punto_venta_id],
+                    )
+                revisados[clave] = actual
+            actual = revisados[clave]
             if (
                 actual.punto_venta_numero != grupo.punto_venta_numero
                 or actual.elegibilidad_revision_id
@@ -2106,7 +2299,7 @@ class ElegibilidadReceService:
             tipo_comprobante=tipo_comprobante,
             bloquear=True,
         )
-        if actual != contexto:
+        if not await self.coincide_contexto(actual, contexto):
             raise ElegibilidadReceError(
                 "La acreditación RECE cambió inmediatamente antes de ARCA."
             )

@@ -2,10 +2,13 @@
 
 Fecha: 03/10/2026.
 
-Última revisión: 26/11/2026.
+Última revisión: 28/12/2026.
 
 Estado: comparación legacy P1 y recuperación moderna individual P2 implementadas.
-La [recuperación moderna de lotes](#recuperación-moderna-de-lotes) se implementa con cierre por comprobante y selección original verificable.
+El [cierre por comprobante](#recuperación-moderna-de-lotes) y la partición
+de la selección se complementan con la [verificación y la reanudación desde
+el lote](pf-02-reanudacion-reservas.md). El [P1 de recuperación](development-portfolio.md#recuperación-de-lotes-de-emisión-masiva)
+mantiene separado el remanente nunca enviado.
 
 ## Evidencia y cortes
 
@@ -23,7 +26,7 @@ Evidencia, alcance y reproducción en la
 |---|---|---|
 | Comparación y recuperación legacy | P1 fiscal, cerrado | Evitar reconstruir o vincular como coincidente una respuesta fiscal diferente |
 | Snapshot y recuperación individual | P2 fiscal con PF-04, implementado | Evidencia previa y recuperación de facturas y notas individuales |
-| Recuperación moderna de grupos | P2 fiscal con PF-04, pendiente | Cierre consistente de grupos y filas ante autorizaciones parciales |
+| Recuperación moderna de grupos | P2 fiscal con PF-04, implementado | Cierre consistente de grupos y filas ante autorizaciones parciales |
 
 ## Invariantes y fuente de comparación
 
@@ -500,10 +503,9 @@ su propio tratamiento. La fecha y el punto de venta siguen siendo explícitos.
 
 ### Evidencia para distinguir un grupo sin enviar
 
-Hoy el cierre por incertidumbre inmoviliza el sublote alcanzado y el remanente.
-El conjunto de grupos procesados se calcula en memoria. Tras reiniciar, el
-estado del grupo, el orden del Excel, la ausencia aislada de un intento y
-«no encontrado» en ARCA son insuficientes para acreditar D.
+El cierre por incertidumbre inmoviliza el sublote alcanzado y el remanente.
+Tras reiniciar, el estado del grupo, el orden del Excel, la ausencia aislada
+de un intento y «no encontrado» en ARCA son insuficientes para acreditar D.
 
 Para interrupciones nuevas, registrar en el mismo commit de inmovilización el
 ID de operación, la huella de la selección confirmada y la pertenencia de sus
@@ -602,11 +604,12 @@ Cada autorización de reenvío se registra con su tramo en la misma transacción
 que valida la operación bloqueada. En concurrencia, una sola solicitud registra
 ese evento para los mismos números.
 Si cambia la numeración inmediatamente antes de enviar, se vuelve a la
-verificación por número reservado. Una respuesta ambigua, o una caída antes o
-después de enviar, conserva el estado reconciliable. Repetir la confirmación
+verificación por número reservado. Una respuesta ambigua o una caída sin prueba de no transmisión conservan
+el estado reconciliable. Las [condiciones de reanudación](pf-02-reanudacion-reservas.md)
+delimitan la continuidad del punto y el corte acreditado antes del envío. Repetir la confirmación
 consulta el resultado persistido. La misma clave con un plan distinto devuelve
 conflicto. Un tramo siguiente requiere una confirmación nueva y los CAE
-verificados y registrados de todos los tramos anteriores. La consulta del nuevo
+verificados y registrados de todos los tramos anteriores que pudieron enviarse. La consulta del nuevo
 plan compara el correlativo con los comprobantes ya cotejados y consulta por
 número los que aún necesitan verificación. La guarda original sigue activa
 hasta reconciliar toda la reserva.
@@ -615,6 +618,8 @@ El sublote se cierra por el flujo de verificación existente a medida que se
 acreditan los CAE. El remanente acreditado como sin enviar requiere su propia
 selección y confirmación. La reanudación conserva la fecha fiscal congelada
 del sublote y no modifica la fecha del remanente.
+La [selección de los nunca enviados](pf-02-remanente.md) excluye además
+los comprobantes enviados en intentos anteriores.
 
 ### Aceptación del corte de lotes
 

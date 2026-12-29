@@ -1,6 +1,6 @@
 """Tests del cliente WSFEv1."""
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -14,6 +14,13 @@ from app.arca.exceptions import (
 )
 from app.arca.models import ComprobanteRequest, IvaItem, TicketAcceso, TributoItem
 from app.arca.wsfev1 import WSFEv1Client
+
+
+@pytest.fixture(autouse=True)
+def _dia_solicitud_wsfe(monkeypatch):
+    monkeypatch.setattr(
+        "app.arca.plazo_emision.hoy_argentino", lambda: date(2026, 6, 1)
+    )
 
 
 def _crear_cliente_wsfe(service) -> WSFEv1Client:

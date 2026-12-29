@@ -3,6 +3,8 @@ import type {
   LoteComprobante,
   LoteComprobanteDetalle,
   VerificacionLote,
+  PlanReanudacion,
+  PlanRemanente,
   LoteComprobanteSeguimiento,
   DuplicadosCoincidenciasPage,
   LoteComprobanteGruposPage,
@@ -52,7 +54,40 @@ class LotesComprobantesService {
     const response = await apiClient.post<VerificacionLote>(
       `/api/lotes-comprobantes/${id}/verificar-estado`,
       null,
-      { params: { operacion_id: operacionId, despues } },
+      { params: { operacion_id: operacionId, despues, background: despues === 0 } },
+    );
+    return response.data;
+  }
+
+  async planRemanente(id: number, operacionId: number) {
+    const response = await apiClient.get<PlanRemanente>(
+      `/api/lotes-comprobantes/${id}/plan-remanente`,
+      { params: { operacion_id: operacionId } },
+    );
+    return response.data;
+  }
+
+  async planReanudacion(id: number, operacionId: number) {
+    const response = await apiClient.get<PlanReanudacion>(
+      `/api/lotes-comprobantes/${id}/plan-reanudacion`,
+      { params: { operacion_id: operacionId } },
+    );
+    return response.data;
+  }
+
+  async reanudarTramo(plan: PlanReanudacion, clave: string) {
+    const response = await apiClient.post<VerificacionLote>(
+      `/api/lotes-comprobantes/${plan.lote_id}/reanudar-numeracion-reservada`,
+      {
+        huella: plan.huella,
+        punto_venta: plan.punto_venta,
+        fecha_emision: plan.fecha_emision,
+        acepta_emision: true,
+      },
+      {
+        params: { operacion_id: plan.operacion_id },
+        headers: { "X-Idempotency-Key": clave },
+      },
     );
     return response.data;
   }
@@ -166,10 +201,13 @@ class LotesComprobantesService {
     confirmacionFechaFiscal: string,
     idempotencyKey: string,
     confirmacionDuplicadoLogico?: string,
+    operacionRemanenteId?: number,
   ): Promise<LoteAccionResponse> {
+    if (operacionRemanenteId !== undefined && !grupoIds.length)
+      throw new Error("La selección de comprobantes sin enviar está vacía.");
     const response = await apiClient.post<LoteAccionResponse>(
       `/api/lotes-comprobantes/${id}/reintentar-fallidos`,
-      { grupo_ids: grupoIds },
+      { grupo_ids: grupoIds, operacion_remanente_id: operacionRemanenteId },
       {
         params: { background: true },
         headers: {

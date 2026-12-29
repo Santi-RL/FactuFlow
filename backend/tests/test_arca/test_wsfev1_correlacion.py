@@ -1,11 +1,19 @@
 """SC-09: respuestas SOAP sintéticas correlacionadas, sin transporte real."""
 
+from datetime import date
 from types import SimpleNamespace
 
 import pytest
 
 from app.arca.exceptions import ArcaServiceError
 from tests.test_arca.test_wsfev1 import _comprobante, _crear_cliente_wsfe
+
+
+@pytest.fixture(autouse=True)
+def _dia_solicitud_wsfe(monkeypatch):
+    monkeypatch.setattr(
+        "app.arca.plazo_emision.hoy_argentino", lambda: date(2026, 6, 1)
+    )
 
 
 def _respuesta(requests, resultados=None):

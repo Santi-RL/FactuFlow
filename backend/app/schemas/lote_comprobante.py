@@ -53,6 +53,7 @@ class LoteComprobanteGrupoDetalleResponse(LoteComprobanteGrupoResponse):
     """Representa un comprobante agrupado con datos derivados para la UI."""
 
     verificacion_propia: bool = False
+    sin_enviar_en_operacion: bool = False
     descripcion_facturada: Optional[str] = None
 
 
@@ -250,6 +251,7 @@ class VerificacionLote(BaseModel):
     sin_enviar: int
     rechazados: int
     siguiente: int | None = None
+    en_curso: bool = False
 
 
 class LoteComprobanteResumenResponse(LoteComprobanteResponse):
@@ -361,6 +363,36 @@ class LoteGrupoIdsRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     grupo_ids: list[int] = Field(default_factory=list)
+    operacion_remanente_id: int | None = Field(None, strict=True, gt=0)
+
+
+class ComprobanteRemanente(BaseModel):
+    grupo_id: int
+    referencia: str
+    filas: list[int]
+    fecha_emision: date
+    concepto: int
+    punto_venta: int
+    tipo_comprobante: int
+    fecha_servicio_desde: date | None
+    fecha_servicio_hasta: date | None
+    fecha_vto_pago: date | None
+    receptor: str
+    descripciones: list[str]
+    moneda: str
+    total: Decimal
+
+
+class PlanRemanenteLote(BaseModel):
+    """Selección íntegra sin envío acreditado en ninguna operación previa."""
+
+    lote_id: int
+    operacion_id: int
+    comprobantes: list[ComprobanteRemanente]
+    totales_por_moneda: dict[str, Decimal]
+    bloqueo: str | None = None
+    confirmacion_fecha_fiscal: str | None = None
+    mensaje_confirmacion_fecha_fiscal: str | None = None
 
 
 class LoteDescartarGruposRequest(BaseModel):
@@ -380,6 +412,15 @@ class LoteEliminarCompactarRequest(BaseModel):
     motivo: str = Field(..., min_length=3, max_length=500)
 
 
+class ComprobanteReservado(BaseModel):
+    numero: int
+    receptor: str
+    concepto: int
+    descripciones: list[str]
+    moneda: str
+    total: Decimal
+
+
 class PlanReanudacionLote(BaseModel):
     """Vista previa de solo lectura del sublote que conserva su reserva."""
 
@@ -395,6 +436,9 @@ class PlanReanudacionLote(BaseModel):
     cantidad_por_encima_del_correlativo: int
     primer_numero_a_enviar: int | None
     ultimo_numero_a_enviar: int | None
+    requiere_verificacion: bool
+    comprobantes: list[ComprobanteReservado]
+    totales_por_moneda: dict[str, Decimal]
     sin_enviar: int
     huella: str
     mensaje_confirmacion: str

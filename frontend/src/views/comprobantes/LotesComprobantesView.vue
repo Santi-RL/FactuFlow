@@ -11,6 +11,8 @@ import {
 } from "vue";
 
 import ConfirmDialog from "@/components/common/ConfirmDialog.vue";
+import ReanudarTramoLote from "@/components/comprobantes/ReanudarTramoLote.vue";
+import RemanenteLote from "@/components/comprobantes/RemanenteLote.vue";
 import DuplicadosLoteDialog from "@/components/comprobantes/DuplicadosLoteDialog.vue";
 import Pagination from "@/components/common/Pagination.vue";
 import BaseAlert from "@/components/ui/BaseAlert.vue";
@@ -49,6 +51,7 @@ import {
   type LoteOpcionesFechas,
   type ReconciliacionExternaItem,
   type VerificacionLote,
+  type PlanRemanente,
 } from "@/types/lote-comprobante";
 import {
   resolverPerfilCargaMasiva,
@@ -145,9 +148,16 @@ const idempotencyKeyProcesar = ref<string | null>(null);
 const idempotencyKeyReintentar = ref<string | null>(null);
 const confirmacionDuplicadoProcesar = ref<string | null>(null);
 const confirmacionDuplicadoReintentar = ref<string | null>(null);
-const confirmacionDuplicadoPendiente = ref<"procesar" | "reintentar" | null>(
-  null,
-);
+type AccionDuplicados = "procesar" | "reintentar" | "remanente";
+const confirmacionDuplicadoPendiente = ref<AccionDuplicados | null>(null);
+const revisandoRemanente = ref(false);
+const revisionRemanente = ref<InstanceType<typeof RemanenteLote> | null>(null);
+interface IntentoRemanente {
+  plan: PlanRemanente;
+  empresaId: number;
+  clave: string;
+}
+let intentoRemanente: IntentoRemanente | null = null;
 const controlDuplicadosDialogo = ref<ControlDuplicadosLote | null>(null);
 const aceptacionDuplicadoPendiente = ref<string | null>(null);
 const detalleCoincidencias = ref<DuplicadosCoincidenciasPage | null>(null);
@@ -278,7 +288,12 @@ const estadosGruposOptions = computed(() => [
   { value: "con_error", label: "Con observaciones" },
   { value: "autorizado", label: "Autorizados" },
   { value: "autorizado_externo", label: "Autorizados externos" },
-  { value: "fallido", label: "Fallidos" },
+  {
+    value: "fallido",
+    label: origenRemanente.value && !loteActual.value?.verificacion
+      ? "Fallidos y sin enviar"
+      : "Fallidos",
+  },
   { value: "requiere_reconciliacion", label: "Requiere reconciliación" },
   { value: "reintentando", label: "Reintento pendiente de verificar" },
   { value: "descartado", label: "Descartados" },
@@ -541,13 +556,13 @@ const gruposRequierenReconciliacionVisibles = computed(() =>
   ),
 );
 const totalPendientesResolucion = computed(() => {
-  if (!loteActual.value) return 0;
-  return (
-    loteActual.value.grupos_validos +
-    loteActual.value.grupos_con_error +
-    loteActual.value.grupos_fallidos +
-    gruposRequierenReconciliacionVisibles.value.length
-  );
+  const lote = loteActual.value;
+  if (!lote) return 0;
+  if (lote.estado === "requiere_reconciliacion") {
+    return lote.total_grupos - lote.grupos_emitidos -
+      lote.grupos_reconciliados_externos - lote.grupos_descartados;
+  }
+  return lote.grupos_validos + lote.grupos_con_error + lote.grupos_fallidos;
 });
 const gruposDescartablesVisibles = computed(() =>
   gruposLote.value.filter((grupo) =>
@@ -767,15 +782,21 @@ const siguienteAccionLote = computed(() => {
     return "Revisar totales y emitir solo después de confirmar la advertencia fiscal.";
   }
   if (loteActual.value.estado === "requiere_reconciliacion") {
+    if (loteActual.value.verificacion?.en_curso) {
+      return "Verificación en curso. Podés cerrar esta pantalla y volver más tarde. No se emitirán comprobantes.";
+    }
     if (loteActual.value.verificacion && siguienteVerificacion.value) {
       return "Elegí «Continuar verificación» para revisar los comprobantes restantes. No vuelvas a emitir.";
     }
     return loteActual.value.verificacion
-      ? "Abrí «Resolver pendientes del lote» y elegí «Verificar estado». No vuelvas a emitir."
+      ? "Abrí «Resolver pendientes del lote» y elegí «Verificar estado». Si queda numeración reservada, revisá el tramo antes de confirmar."
       : "Verificá los comprobantes en ARCA antes de cualquier reintento.";
   }
   if (necesitaCorreccion.value) {
     return "Corregir observaciones desde el archivo observado y volver a validar.";
+  }
+  if (origenRemanente.value) {
+    return "Abrí «Resolver pendientes del lote» y elegí «Revisar comprobantes sin enviar» para ver cuáles nunca se enviaron a ARCA.";
   }
   if (hayFallidosParaReintentar.value) {
     return "Revisar fallidos antes de decidir si corresponde reintentar.";
@@ -826,10 +847,9 @@ const confirmacionReintentoFallidos = computed(() => {
 });
 
 const mensajeConfirmacionReintentoFallidos = computed(() => {
-  return (
-    loteActual.value?.mensaje_confirmacion_reintento_fallidos ||
-    "¿Está seguro que quiere reintentar los comprobantes fallidos? Recuerde que una emisión autorizada por ARCA no se puede deshacer."
-  );
+  const mensaje = loteActual.value?.mensaje_confirmacion_reintento_fallidos ||
+    "¿Está seguro que quiere reintentar los comprobantes fallidos? Recuerde que una emisión autorizada por ARCA no se puede deshacer.";
+  return `${mensaje} ${alcanceReintento.value}`;
 });
 
 const mensajeConfirmacionCompactar = computed(() => {
@@ -911,6 +931,45 @@ const sinEnviarAlCierre = (lote: LoteComprobante) => {
   return cierre.sin_enviar;
 };
 
+const origenRemanente = computed(() => {
+  const lote = loteActual.value;
+  if (!lote || lote.compactado_at) return null;
+  if (lote.verificacion) {
+    return lote.verificacion.sin_enviar > 0 ? lote.verificacion.operacion_id : null;
+  }
+  const cierre = lote.metadata_json?.verificacion_final as VerificacionLote | undefined;
+  return cierre && ["fallido", "autorizado_parcial"].includes(lote.estado) &&
+    cierre.operacion_id === lote.metadata_json?.operacion_idempotente_id &&
+    Number.isSafeInteger(cierre.operacion_id) && cierre.pendientes === 0 &&
+    cierre.sin_enviar > 0 && cierre.sin_enviar <= lote.grupos_fallidos
+    ? cierre.operacion_id : null;
+});
+
+const alcanceReintento = computed(() => {
+  const lote = loteActual.value;
+  if (!lote || !origenRemanente.value)
+    return "El reintento incluye todos los fallidos habilitados del lote, incluso los de otras páginas.";
+  const cantidad = sinEnviarAlCierre(lote);
+  if (!cantidad)
+    return "El reintento abarca todas las páginas y puede incluir comprobantes sin enviar y fallidos.";
+  const otros = lote.grupos_fallidos - cantidad;
+  return "El reintento abarca todas las páginas del lote e incluye " +
+    formatearNumero(cantidad) + " sin enviar" +
+    (otros ? " y " + pluralizar(otros, "fallido", "fallidos") : "") + ".";
+});
+
+const etiquetaReintento = computed(() =>
+  origenRemanente.value ? "Reintentar todo el conjunto" : "Reintentar fallidos",
+);
+
+const resumenVerificacion = (v: VerificacionLote) =>
+  [
+    pluralizar(v.autorizados, "emitido", "emitidos"),
+    pluralizar(v.pendientes, "pendiente de verificación", "pendientes de verificación"),
+    formatearNumero(v.sin_enviar) + " sin enviar",
+    v.rechazados && pluralizar(v.rechazados, "rechazado", "rechazados"),
+  ].filter(Boolean).join(" · ");
+
 const resultadoVisible = computed<{
   tipo: "success" | "warning" | "error" | "info";
   titulo: string;
@@ -945,18 +1004,7 @@ const resultadoVisible = computed<{
         ? "Emisión sin confirmar en esta operación"
         : "Emisión sin confirmar",
       detalle: v
-        ? [
-            pluralizar(v.autorizados, "emitido", "emitidos"),
-            pluralizar(
-              v.pendientes,
-              "pendiente de verificación",
-              "pendientes de verificación",
-            ),
-            formatearNumero(v.sin_enviar) + " sin enviar",
-            v.rechazados && pluralizar(v.rechazados, "rechazado", "rechazados"),
-          ]
-            .filter(Boolean)
-            .join(" · ")
+        ? resumenVerificacion(v)
         : lote.mensaje_resumen ||
           "ARCA pudo haber autorizado comprobantes. Verificá el resultado.",
     };
@@ -1124,6 +1172,7 @@ const resetearIdempotencyKeyProcesar = () => {
 };
 
 const resetearIdempotencyKeyReintentar = () => {
+  intentoRemanente = null;
   idempotencyKeyReintentar.value = null;
   confirmacionDuplicadoReintentar.value = null;
   confirmacionFiscalReintentarVigente.value = false;
@@ -1761,13 +1810,14 @@ interface ContextoSolicitudDuplicados {
   requestId: number;
   empresaId: number;
   loteId: number;
-  accion: "procesar" | "reintentar";
+  accion: AccionDuplicados;
+  origen: number | null;
   datosHash: string;
   seleccionHash: string;
 }
 
 const crearContextoSolicitudDuplicados = (
-  accion: "procesar" | "reintentar",
+  accion: AccionDuplicados,
 ): ContextoSolicitudDuplicados | null => {
   const lote = loteActual.value;
   const empresaId = empresaActivaId.value;
@@ -1777,6 +1827,7 @@ const crearContextoSolicitudDuplicados = (
     empresaId,
     loteId: lote.id,
     accion,
+    origen: origenRemanente.value,
     datosHash: lote.control_duplicados.datos_hash,
     seleccionHash: lote.control_duplicados.seleccion_hash,
   };
@@ -1787,6 +1838,7 @@ const contextoSolicitudDuplicadosVigente = (
 ) =>
   !componenteDesmontado &&
   contexto.requestId === operacionDuplicadosRequestId &&
+  (contexto.accion !== "remanente" || contexto.origen === origenRemanente.value) &&
   empresaActivaId.value === contexto.empresaId &&
   loteActual.value?.id === contexto.loteId &&
   loteActual.value.control_duplicados.datos_hash === contexto.datosHash &&
@@ -2053,26 +2105,55 @@ const solicitarConfirmacionReintentoFallidos = (event?: Event) => {
   mostrarConfirmacionReintentoFallidos.value = true;
 };
 
-const reintentarFallidos = async () => {
-  if (resolviendoLote.value !== null) return;
-  if (!loteActual.value) return;
+const confirmarRemanente = async (plan: PlanRemanente, evento: Event) => {
+  const empresaId = empresaActivaId.value;
+  if (!empresaId || resolviendoLote.value !== null) return;
+  registrarOrigenFocoDialogoDuplicados(evento);
+  if (
+    !intentoRemanente || intentoRemanente.empresaId !== empresaId ||
+    intentoRemanente.plan.lote_id !== plan.lote_id ||
+    intentoRemanente.plan.operacion_id !== plan.operacion_id ||
+    intentoRemanente.plan.confirmacion_fecha_fiscal !== plan.confirmacion_fecha_fiscal
+  ) {
+    intentoRemanente = { plan, empresaId, clave: crearIdempotencyKey() };
+  }
+  await reintentarFallidos(intentoRemanente);
+};
+
+const reintentarFallidos = async (intento?: IntentoRemanente, aceptacion?: string) => {
+  if (resolviendoLote.value !== null || !loteActual.value) return;
   const loteId = loteActual.value.id;
-  const contexto = crearContextoSolicitudDuplicados("reintentar");
+  if (intento && (
+    intento.empresaId !== empresaActivaId.value ||
+    intento.plan.lote_id !== loteId || intento.plan.operacion_id !== origenRemanente.value ||
+    loteActual.value.verificacion || intento.plan.bloqueo || !intento.plan.confirmacion_fecha_fiscal ||
+    !intento.plan.comprobantes.length || !revisandoRemanente.value
+  )) return;
+  const contexto = crearContextoSolicitudDuplicados(intento ? "remanente" : "reintentar");
   if (!contexto) return;
-  if (mostrarConfirmacionReintentoFallidos.value) {
+  if (!intento && mostrarConfirmacionReintentoFallidos.value) {
     confirmacionFiscalReintentarVigente.value = true;
   }
   mostrarConfirmacionReintentoFallidos.value = false;
   resolviendoLote.value = "reintentar";
 
   try {
-    const resultado = await lotesComprobantesService.reintentarFallidos(
-      loteId,
-      [],
-      confirmacionReintentoFallidos.value,
-      obtenerIdempotencyKeyReintentar(),
-      confirmacionDuplicadoReintentar.value || undefined,
-    );
+    const resultado = intento
+      ? await lotesComprobantesService.reintentarFallidos(
+          loteId,
+          intento.plan.comprobantes.map(c => c.grupo_id),
+          intento.plan.confirmacion_fecha_fiscal!,
+          intento.clave,
+          aceptacion,
+          intento.plan.operacion_id,
+        )
+      : await lotesComprobantesService.reintentarFallidos(
+          loteId,
+          [],
+          confirmacionReintentoFallidos.value,
+          obtenerIdempotencyKeyReintentar(),
+          confirmacionDuplicadoReintentar.value || undefined,
+        );
     if (!contextoSolicitudDuplicadosVigente(contexto)) return;
     inicioProcesamientoLocal.value = new Date();
     notificarResultado(resultado.lote, resultado.mensaje, true);
@@ -2083,8 +2164,15 @@ const reintentarFallidos = async () => {
       return;
     }
     if (!contextoSolicitudDuplicadosVigente(contexto)) return;
+    if (intento && [403, 409, 422].includes(error.response?.status)) {
+      revisionRemanente.value?.invalidar(detalleErrorComoTexto(
+        error.response.data?.detail,
+        "La selección ya no está disponible.",
+      ));
+      return;
+    }
     showError(
-      "No se pudieron reintentar los fallidos",
+      intento ? "No se pudo confirmar el envío de la selección" : "No se pudieron reintentar los fallidos",
       detalleErrorComoTexto(
         error.response?.data?.detail,
         "No se pudo confirmar el inicio del reintento. Actualizá el estado del lote antes de volver a enviarlo.",
@@ -2104,6 +2192,8 @@ const confirmarDuplicadoLogicoLote = async () => {
   if (accion === "procesar") {
     confirmacionDuplicadoProcesar.value = token;
     await procesarLote();
+  } else if (accion === "remanente") {
+    if (intentoRemanente) await reintentarFallidos(intentoRemanente, token);
   } else if (accion === "reintentar") {
     confirmacionDuplicadoReintentar.value = token;
     await reintentarFallidos();
@@ -2150,10 +2240,70 @@ const descartarGruposVisibles = async () => {
   }
 };
 
+const actualizarTrasReanudacion = async (estado: VerificacionLote) => {
+  const lote = loteActual.value;
+  if (!lote?.verificacion || lote.verificacion.operacion_id !== estado.operacion_id) return;
+  siguienteVerificacion.value = estado.siguiente;
+  lote.verificacion = estado;
+  showInfo(
+    "Resultado del lote",
+    resumenVerificacion(estado),
+  );
+  if (await cargarDetalleLote(lote.id, true)) await cargarLotes(true);
+};
+
+// Mientras el servidor verifica, la pantalla solo lee el avance.
+watch(
+  () => {
+    const lote = loteActual.value;
+    return lote?.verificacion?.en_curso
+      ? `${empresaActivaId.value}-${lote.id}-${lote.verificacion.operacion_id}`
+      : null;
+  },
+  (clave, _, limpiar) => {
+    if (!clave || !loteActual.value) return;
+    const id = loteActual.value.id;
+    let vigente = true;
+    let temporizador: number;
+    let conError = false;
+    limpiar(() => {
+      vigente = false;
+      window.clearTimeout(temporizador);
+    });
+    const consultar = async () => {
+      const solicitud = detalleLoteRequestId;
+      try {
+        const resumen = await lotesComprobantesService.obtenerResumen(id);
+        if (!vigente || solicitud !== detalleLoteRequestId || !loteActual.value) return;
+        conError = false;
+        if (resumen.verificacion?.en_curso) {
+          loteActual.value.verificacion = resumen.verificacion;
+        } else {
+          if (await cargarDetalleLote(id, true)) await cargarLotes(true);
+        }
+      } catch (error) {
+        if (vigente && !conError) {
+          showError("No se pudo consultar el avance", mensajeErrorSeguimientoLote(error));
+        }
+        conError = true;
+      } finally {
+        if (vigente) {
+          temporizador = window.setTimeout(
+            consultar,
+            conError ? POLLING_SEGUIMIENTO_BACKOFF_MAX_MS : 5000,
+          );
+        }
+      }
+    };
+    temporizador = window.setTimeout(consultar, 5000);
+  },
+);
+
 const verificarEstadoLote = async () => {
   const lote = loteActual.value;
   const empresa = empresaActivaId.value;
-  if (!lote?.verificacion || verificando.value) return;
+  if (!lote?.verificacion || lote.verificacion.en_curso || verificando.value) return;
+  const solicitud = detalleLoteRequestId;
   const operacion = lote.verificacion.operacion_id;
   const vigente = () =>
     !componenteDesmontado &&
@@ -2167,8 +2317,12 @@ const verificarEstadoLote = async () => {
       operacion,
       siguienteVerificacion.value ?? 0,
     );
-    if (!vigente()) return;
+    if (!vigente() || solicitud !== detalleLoteRequestId) return;
     siguienteVerificacion.value = avance.siguiente;
+    if (avance.en_curso) {
+      lote.verificacion = avance;
+      return;
+    }
     await cargarDetalleLote(lote.id, true);
     if (
       !componenteDesmontado &&
@@ -2177,7 +2331,7 @@ const verificarEstadoLote = async () => {
     ) {
       showInfo(
         "Verificación del lote",
-        `${avance.autorizados} emitidos · ${avance.pendientes} pendientes de verificación · ${avance.sin_enviar} sin enviar.`,
+        resumenVerificacion(avance),
       );
     }
   } catch (error: any) {
@@ -3821,8 +3975,7 @@ onBeforeUnmount(() => {
                       Resolver pendientes del lote
                     </p>
                     <p class="mt-1 text-sm text-amber-900">
-                      Modo sensible para reintentar, descartar o reconciliar
-                      comprobantes con intervención explícita.
+                      Revisá los comprobantes antes de decidir si corresponde emitirlos, descartarlos o registrar una emisión externa.
                     </p>
                   </div>
                   <div
@@ -3830,11 +3983,13 @@ onBeforeUnmount(() => {
                   >
                     <p class="text-sm font-medium text-amber-900">
                       <template v-if="loteActual.verificacion">
-                        {{ loteActual.verificacion.pendientes }} pendientes de
-                        verificación en la operación
+                        {{ pluralizar(loteActual.verificacion.pendientes, "pendiente de verificación", "pendientes de verificación") }} en la operación
                       </template>
                       <template v-else>
-                        {{ pluralizar(totalPendientesResolucion, "pendiente visible", "pendientes visibles") }}
+                        {{ pluralizar(totalPendientesResolucion, "pendiente en el lote", "pendientes en el lote") }}
+                        <template v-if="detalleComprobantesAbierto">
+                          · {{ formatearNumero(gruposDescartablesVisibles.length + gruposRequierenReconciliacionVisibles.length) }} en esta página
+                        </template>
                       </template>
                     </p>
                     <span
@@ -3855,30 +4010,51 @@ onBeforeUnmount(() => {
                   class="text-sm text-amber-950"
                   role="status"
                 >
-                  {{ loteActual.verificacion.autorizados }} emitidos ·
-                  {{ loteActual.verificacion.pendientes }} pendientes de
-                  verificación · {{ loteActual.verificacion.sin_enviar }} sin
-                  enviar
+                  {{ resumenVerificacion(loteActual.verificacion) }}
                 </p>
                 <p class="mt-1 text-sm text-amber-900">
-                  Consultá en ARCA los comprobantes de esta operación. Si quedan
-                  pendientes, podés volver más tarde.
+                  <template v-if="loteActual.verificacion.en_curso">
+                    Verificación en curso. Podés cerrar esta pantalla y volver más tarde.
+                  </template>
+                  <template v-else>
+                    Consultá el estado en ARCA sin emitir comprobantes.
+                  </template>
                 </p>
                 <BaseButton
                   class="mt-3"
                   size="sm"
-                  :disabled="verificando"
+                  :disabled="verificando || loteActual.verificacion.en_curso"
                   @click="verificarEstadoLote"
                 >
                   {{
-                    verificando
+                    verificando || loteActual.verificacion.en_curso
                       ? "Verificando…"
                       : siguienteVerificacion
                         ? "Continuar verificación"
                         : "Verificar estado"
                   }}
                 </BaseButton>
+                <ReanudarTramoLote
+                  v-if="empresaActivaId && resolucionPendientesAbierta && !loadingLotes && !verificando && !loteActual.verificacion.en_curso && !siguienteVerificacion && loteActual.verificacion.pendientes > 0"
+                  :key="[empresaActivaId, loteActual.id, loteActual.verificacion.operacion_id, loteActual.verificacion.pendientes].join('-')"
+                  :lote-id="loteActual.id"
+                  :operacion-id="loteActual.verificacion.operacion_id"
+                  :crear-clave="crearIdempotencyKey"
+                  @actualizar="actualizarTrasReanudacion"
+                />
               </div>
+
+              <RemanenteLote
+                v-if="empresaActivaId && resolucionPendientesAbierta && origenRemanente"
+                :key="[empresaActivaId, loteActual.id, origenRemanente].join('-')"
+                ref="revisionRemanente"
+                :lote-id="loteActual.id"
+                :operacion-id="origenRemanente"
+                :cerrado="!loteActual.verificacion"
+                :ocupado="resolviendoLote !== null || loadingLotes"
+                @revisar="revisandoRemanente = $event"
+                @confirmar="confirmarRemanente"
+              />
 
               <p
                 v-if="!loteActual.verificacion && gruposRequierenReconciliacionVisibles.some(grupo => grupo.verificacion_propia)"
@@ -3888,10 +4064,11 @@ onBeforeUnmount(() => {
               </p>
 
               <p class="mt-4 text-sm text-amber-900">
-                Reintenta fallidos cuando quieras emitirlos desde FactuFlow.
-                Reconcilia solo comprobantes que ya verificaste como autorizados
-                en ARCA Web. Descarta únicamente los que no deben emitirse desde
-                este lote.
+                <template v-if="origenRemanente">
+                  Para emitir solo los que nunca se enviaron a ARCA, usá la revisión de comprobantes sin enviar.
+                </template>
+                Reconciliá solo los que verificaste como autorizados en ARCA Web.
+                Descartá únicamente los que no deban emitirse desde este lote.
               </p>
 
               <BaseAlert
@@ -3908,23 +4085,22 @@ onBeforeUnmount(() => {
               <div class="mt-4 grid gap-4 xl:grid-cols-3">
                 <div class="rounded-lg border border-amber-100 bg-white p-4">
                   <p class="text-sm font-semibold text-gray-900">
-                    Reintentar fallidos
+                    {{ origenRemanente ? "Reintento general" : "Reintentar fallidos" }}
                   </p>
                   <p class="mt-1 text-sm text-gray-600">
-                    Solicita CAE nuevamente para los comprobantes fallidos del
-                    lote, con la misma confirmación de fecha fiscal.
+                    {{ alcanceReintento }} Requiere confirmar la fecha fiscal.
                   </p>
                   <BaseButton
                     class="mt-4 w-full"
                     size="sm"
-                    :loading="resolviendoLote === 'reintentar'"
+                    :loading="!revisandoRemanente && resolviendoLote === 'reintentar'"
                     :disabled="
-                      !hayFallidosParaReintentar || resolviendoLote !== null
+                      revisandoRemanente || !hayFallidosParaReintentar || resolviendoLote !== null
                     "
                     @click="solicitarConfirmacionReintentoFallidos"
                   >
                     <ArrowPathIcon class="mr-2 h-4 w-4" />
-                    Reintentar fallidos
+                    {{ etiquetaReintento }}
                   </BaseButton>
                 </div>
 
@@ -4246,12 +4422,15 @@ onBeforeUnmount(() => {
                         <span
                           :class="[
                             'inline-flex rounded-full px-3 py-1 text-xs font-semibold',
-                            ESTADOS_GRUPO_COLOR[grupo.estado] ||
-                              'bg-gray-50 text-gray-700',
+                            grupo.sin_enviar_en_operacion
+                              ? 'bg-amber-50 text-amber-900'
+                              : ESTADOS_GRUPO_COLOR[grupo.estado] || 'bg-gray-50 text-gray-700',
                           ]"
                         >
                           {{
-                            ESTADOS_GRUPO_NOMBRES[grupo.estado] || grupo.estado
+                            grupo.sin_enviar_en_operacion
+                              ? "Sin enviar"
+                              : ESTADOS_GRUPO_NOMBRES[grupo.estado] || grupo.estado
                           }}
                         </span>
                       </td>
@@ -4393,10 +4572,10 @@ onBeforeUnmount(() => {
       :show="mostrarConfirmacionReintentoFallidos"
       title="Confirmar reintento"
       :message="mensajeConfirmacionReintentoFallidos"
-      confirm-text="Reintentar fallidos"
+      :confirm-text="etiquetaReintento"
       cancel-text="Volver a revisar"
       variant="danger"
-      @confirm="reintentarFallidos"
+      @confirm="reintentarFallidos()"
       @cancel="mostrarConfirmacionReintentoFallidos = false"
     />
     <DuplicadosLoteDialog

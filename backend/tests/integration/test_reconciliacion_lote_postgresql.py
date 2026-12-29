@@ -28,7 +28,10 @@ from app.models.lote_comprobante import (
 from app.models.punto_venta import PuntoVenta
 from app.models.usuario import Usuario
 from app.schemas.lote_comprobante import ConfirmacionReanudacionLote
-from app.services.facturacion_service import FacturacionService
+from app.services.facturacion_service import (
+    FacturacionService,
+    ValidationError as ValidacionFiscalError,
+)
 from app.services.lote_comprobantes_service import (
     LoteComprobantesService,
     LoteComprobanteConflictoError,
@@ -62,7 +65,11 @@ class ArcaLote:
         self.limite_por_solicitud = 2
 
     async def fe_param_get_ptos_venta(self):
-        return [SimpleNamespace(numero=5, bloqueado="N", emision_tipo="CAE")]
+        return [
+            SimpleNamespace(
+                numero=5, bloqueado="N", fecha_baja=None, emision_tipo="CAE - RECE"
+            )
+        ]
 
     async def fe_comp_ultimo_autorizado(self, *_):
         return len(self.enviados)
@@ -187,6 +194,63 @@ async def preparar(db, monkeypatch, *, configurar_solicitudes=None):
     )
     await db.commit()
     return wsfe, params, ids
+
+
+@pytest.mark.integration
+async def test_vence_despues_del_registro_y_conserva_prefijo_y_reserva(monkeypatch):
+    """Un cambio de día durante el segundo bloque no afecta al primero."""
+    url = require_disposable_postgres_url(purpose="plazo fiscal al enviar un lote")
+    await _reset_schema(url)
+    _run_alembic("upgrade", "head", url)
+    engine = create_async_engine(url)
+    factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
+    dia = date(2026, 8, 14)
+    marcar = FacturacionService._marcar_solicitud_arca_iniciada
+
+    async def cruzar_medianoche(self, **kwargs):
+        nonlocal dia
+        await marcar(self, **kwargs)
+        if len(kwargs["intentos"]) == 2:
+            dia += timedelta(days=1)
+
+    def preparar_fechas(solicitudes):
+        monkeypatch.setattr("app.arca.plazo_emision.hoy_argentino", lambda: dia)
+        for solicitud in solicitudes:
+            solicitud.fecha_emision = date(2026, 8, 9)
+
+    monkeypatch.setattr(
+        FacturacionService, "_marcar_solicitud_arca_iniciada", cruzar_medianoche
+    )
+    try:
+        async with factory() as db:
+            wsfe, params, ids = await preparar(
+                db, monkeypatch, configurar_solicitudes=preparar_fechas
+            )
+        assert list(wsfe.enviados) == [1]
+        async with factory() as db:
+            servicio = ReconciliacionLoteService(db)
+            estado = await servicio.verificar(*params)
+            assert (estado.autorizados, estado.pendientes, estado.sin_enviar) == (
+                1,
+                2,
+                1,
+            )
+            assert await db.scalar(select(func.count(Comprobante.id))) == 1
+            for numero, gid in enumerate(ids[1:3], 2):
+                intento = await db.scalar(
+                    select(Intento).where(Intento.grupo_id == gid)
+                )
+                assert intento.numero_planificado == numero
+                assert intento.categoria_error == "fecha_emision_fuera_de_plazo"
+                assert intento.solicitud_arca_at is not None and intento.cae is None
+                assert (
+                    await db.get(Guarda, intento.guarda_rece_id)
+                ).fase == "requiere_reconciliacion"
+            with pytest.raises(ValidacionFiscalError, match="09/08/2026"):
+                await servicio.preparar_reanudacion(*params)
+        assert list(wsfe.enviados) == [1]
+    finally:
+        await engine.dispose()
 
 
 @pytest.mark.integration
@@ -396,6 +460,137 @@ async def test_validar_otro_excel_no_toca_la_reserva_ni_el_plan(monkeypatch):
                 assert envios == [2, 3]
                 assert await lotes.bloqueo_emision_lote(nuevo) is None
                 assert await otra.scalar(select(func.count(Comprobante.id))) == 3
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.integration
+async def test_corte_previo_requiere_otra_confirmacion_aun_en_concurrencia(monkeypatch):
+    url = require_disposable_postgres_url(purpose="corte antes del envío reservado")
+    await _reset_schema(url)
+    _run_alembic("upgrade", "head", url)
+    engine = create_async_engine(url)
+    factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
+    try:
+        async with factory() as db:
+            wsfe, params, _ = await preparar(db, monkeypatch)
+            originales = [wsfe.enviados.pop(n) for n in (2, 3)]
+            plan = await ReconciliacionLoteService(db).preparar_reanudacion(*params)
+
+        async def reanudar(plan, clave):
+            confirmacion = ConfirmacionReanudacionLote(
+                huella=plan.huella,
+                fecha_emision=plan.fecha_emision,
+                punto_venta=plan.punto_venta,
+                acepta_emision=True,
+            )
+            async with factory() as db:
+                return await ReconciliacionLoteService(
+                    db
+                ).reanudar_numeracion_reservada(*params, confirmacion, clave)
+
+        consultas = 0
+        envios = []
+
+        async def ultimo(*_):
+            nonlocal consultas
+            consultas += 1
+            if consultas == 3:
+                raise ArcaConnectionError("La última consulta se interrumpió")
+            return len(wsfe.enviados)
+
+        async def punto(*_, **__):
+            return False
+
+        async def enviar(solicitudes):
+            assert solicitudes == originales
+            envios.append([s.cbte_desde for s in solicitudes])
+            wsfe.enviados.update({s.cbte_desde: s for s in solicitudes})
+            wsfe.habilitado_c = True
+
+        monkeypatch.setattr(
+            PuntosVentaArcaService, "asegurar_comprobacion_reciente", punto
+        )
+        monkeypatch.setattr(wsfe, "fe_cae_solicitar_lote", enviar)
+        monkeypatch.setattr(wsfe, "fe_comp_ultimo_autorizado", ultimo)
+        with pytest.raises(LoteComprobanteConflictoError, match="No se envió el tramo"):
+            await reanudar(plan, "primera")
+        assert (await reanudar(plan, "primera")).pendientes == 2
+        assert envios == []
+        async with factory() as db:
+            siguiente = await ReconciliacionLoteService(db).preparar_reanudacion(
+                *params
+            )
+            assert siguiente.huella != plan.huella
+
+        simultaneas = asyncio.Barrier(2)
+        capacidad = wsfe.fe_comp_tot_x_request
+
+        async def coincidir():
+            await asyncio.wait_for(simultaneas.wait(), 10)
+            return await capacidad()
+
+        monkeypatch.setattr(wsfe, "fe_comp_tot_x_request", coincidir)
+        resultados = await asyncio.gather(
+            reanudar(siguiente, "segunda"),
+            reanudar(siguiente, "tercera"),
+            return_exceptions=True,
+        )
+        assert (
+            sum(isinstance(x, LoteComprobanteConflictoError) for x in resultados) == 1
+        )
+        assert [x.autorizados for x in resultados if not isinstance(x, Exception)] == [
+            3
+        ]
+        assert envios == [[2, 3]]
+        assert (await reanudar(plan, "primera")).autorizados == 3
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.integration
+async def test_consulta_en_segundo_plano_sobrevive_otra_sesion(monkeypatch):
+    from app.services import lote_worker, verificacion_lotes_worker as cola
+
+    url = require_disposable_postgres_url(purpose="consulta durable de autorizaciones")
+    await _reset_schema(url)
+    _run_alembic("upgrade", "head", url)
+    engine = create_async_engine(url)
+    factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
+    monkeypatch.setattr(lote_worker, "WorkerSessionLocal", factory)
+    try:
+        async with factory() as db:
+            wsfe, params, _ = await preparar(db, monkeypatch)
+            wsfe.habilitado_c = True
+
+        async def iniciar():
+            async with factory() as db:
+                return await cola.solicitar(ReconciliacionLoteService(db), *params)
+
+        assert all(v.en_curso for v in await asyncio.gather(iniciar(), iniciar()))
+        async with factory() as db:
+            evento = await cola.proxima(db)
+            assert evento is not None
+            assert (
+                await db.scalar(
+                    select(func.count(Evento.id)).where(Evento.accion == cola.PENDIENTE)
+                )
+                == 1
+            )
+        await asyncio.wait_for(
+            asyncio.gather(
+                lote_worker.LoteWorker().procesar_pendientes(),
+                lote_worker.LoteWorker().procesar_pendientes(),
+            ),
+            30,
+        )
+        async with factory() as db:
+            assert await cola.proxima(db) is None
+            assert await db.scalar(select(func.count(Comprobante.id))) == 3
+            assert sorted(wsfe.consultas) == [2, 3]
+            assert (
+                await db.get(Evento, evento)
+            ).accion == "verificacion_lote_finalizada"
     finally:
         await engine.dispose()
 

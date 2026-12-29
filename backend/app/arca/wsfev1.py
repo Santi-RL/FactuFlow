@@ -1,7 +1,7 @@
 """Cliente para el Web Service de Factura Electrónica v1 (WSFEv1) de ARCA."""
 
 import logging
-from datetime import datetime
+from datetime import date, datetime
 from typing import List
 from pydantic import ValidationError
 
@@ -31,6 +31,7 @@ from app.arca.exceptions import (
     CabeceraRespuestaFecae,
     MensajeArcaEstructurado,
 )
+from app.arca.plazo_emision import validar_plazos
 from app.arca.soap import create_soap_client, run_soap_call
 from app.arca.utils import clean_cuit, format_importe
 from app.core.condicion_iva_receptor import validar_condicion_iva_receptor_id
@@ -208,23 +209,26 @@ class WSFEv1Client:
 
         try:
             auth = self._get_auth_dict()
-            response = await self._call_soap(
-                "FECAESolicitar",
-                Auth=auth,
-                FeCAEReq={
-                    "FeCabReq": {
-                        "CantReg": len(comprobantes),
-                        "PtoVta": punto_venta,
-                        "CbteTipo": tipo_cbte,
-                    },
-                    "FeDetReq": {
-                        "FECAEDetRequest": [
-                            self._build_fe_det_request(comprobante)
-                            for comprobante in comprobantes
-                        ]
-                    },
+            detalles = [self._build_fe_det_request(c) for c in comprobantes]
+            pedido = {
+                "FeCabReq": {
+                    "CantReg": len(comprobantes),
+                    "PtoVta": punto_venta,
+                    "CbteTipo": tipo_cbte,
                 },
-            )
+                "FeDetReq": {"FECAEDetRequest": detalles},
+            }
+            plazos = [
+                (date.fromisoformat(d["CbteFch"]), d["Concepto"]) for d in detalles
+            ]
+            solicitar = self.client.service.FECAESolicitar
+
+            def enviar():
+                # La espera de un hilo libre también puede cruzar la medianoche.
+                validar_plazos(plazos)
+                return solicitar(Auth=auth, FeCAEReq=pedido)
+
+            response = await run_soap_call(enviar)
             return self._parse_cae_response_list(
                 response,
                 comprobantes,

@@ -619,16 +619,41 @@ puede mostrar acciones de resolución. Estas acciones aparecen agrupadas bajo
 `Resolver pendientes` y el panel arranca cerrado para no mezclar casos
 excepcionales con la revisión normal del lote:
 
-- **Verificar estado** consulta en ARCA los comprobantes enviados desde FactuFlow.
-  Podés abrir un comprobante recuperado aunque queden otros pendientes. Elegí
-  **Continuar verificación** para consultar el siguiente bloque. Si ARCA todavía
-  no confirma el resultado, volvé más tarde al mismo lote.
-  **Sin enviar** identifica comprobantes que quedaron fuera del envío. Al
-  terminar la verificación podés seleccionarlos y confirmar la fecha fiscal
-  para un nuevo reintento.
-- `Reintentar fallidos`: procesa en segundo plano los fallidos seleccionados. La
-  pantalla muestra una confirmación de fecha fiscal y punto de venta; si esos
-  datos no son correctos, cancela y revisa el lote. No se habilita para lotes en
+- **Verificar estado** consulta en ARCA los comprobantes de esta operación.
+  No emite comprobantes. Si ves **Verificación en curso**, podés cerrar la
+  pantalla y volver al mismo lote. Si aparece **Continuar verificación**,
+  elegí esa opción para consultar el bloque siguiente. Podés abrir cada
+  comprobante recuperado aunque queden otros pendientes.
+- **Revisar numeración reservada** permite consultar los números que quedaron
+  reservados tras una interrupción. Revisá la fecha, el punto de venta, los
+  destinatarios, las descripciones y los importes. **Cancelar** conserva la
+  reserva. **Confirmar y emitir este tramo** solicita la autorización solo
+  para esos números y con los datos originales. Si hay más tramos, verificá
+  el resultado y revisá el siguiente por separado.
+  Si cambió la habilitación del punto o queda un resultado sin confirmar,
+  conservá el lote y seguí la indicación de la pantalla. Ante una interrupción,
+  volvé a **Verificar estado** antes de decidir cómo continuar.
+  **Sin enviar** identifica comprobantes que quedaron fuera del envío.
+  Esos comprobantes no forman parte del tramo reservado.
+- **Revisar comprobantes sin enviar** muestra los que nunca llegaron a ARCA.
+  Podés revisar las referencias, las filas del Excel, los destinatarios,
+  las fechas y los importes de todas las páginas mientras se verifica el
+  resto. Si hubo un rechazo anterior, el comprobante queda fuera de esta
+  selección. **Cerrar revisión** no emite nada. Podés volver al mismo lote.
+  Cuando termine la verificación, revisá el total y el punto de venta.
+  **Confirmar y emitir solo esta selección** pide la emisión en segundo plano
+  con los datos originales. Si la fecha venció, hay otra emisión pendiente
+  en la misma serie o no se pudo verificar el punto de venta, la revisión
+  muestra el motivo. Consultá el resultado del lote para saber cuáles se emitieron.
+- **Reintentar fallidos** abarca todos los comprobantes fallidos habilitados
+  del lote, incluso los de otras páginas. Si quedaron comprobantes sin enviar,
+  la opción **Reintentar todo el conjunto** también los incluye. Para emitir
+  únicamente los que nunca llegaron a ARCA, elegí **Revisar comprobantes sin enviar**.
+  El total del lote puede ser mayor que la cantidad de pendientes de la página.
+  Si la selección no coincide con lo que necesitás, cancelá antes de confirmar.
+  El procesamiento continúa en segundo plano.
+  La pantalla muestra la fecha fiscal y el punto de venta. Si esos
+  datos no son correctos, cancelá y revisá el lote. No se habilita para lotes en
   `Requiere reconciliación`. Si ARCA registra actividad externa legítima,
   FactuFlow usa el siguiente número global y vuelve a verificarlo antes del
   CAE. Un cambio, error o intento propio incierto detiene la selección sin tocar
@@ -674,6 +699,13 @@ fiscal, por ejemplo una carga equivocada que no llegó a emitir comprobantes.
 FactuFlow no elimina lotes con comprobantes autorizados, reconciliados o
 inciertos. Si el lote tiene valor fiscal o dudas sobre ARCA, debe conservarse o
 cerrarse por reconciliación/descarte, no borrarse.
+
+Si cambia el día mientras se procesa el lote, FactuFlow vuelve a comprobar
+las fechas con la hora argentina. Si alguna queda fuera de plazo, se detiene
+el envío de ese bloque. Los comprobantes ya emitidos siguen vigentes.
+Revisá el resultado antes de continuar. Si la numeración quedó reservada,
+usá **Verificar estado** en el lote original. No vuelvas a cargar el archivo
+completo ni cambies la fecha de un comprobante reservado.
 
 Cuando presionas `Emitir comprobantes válidos`, el lote queda en seguimiento y
 la pantalla muestra una barra de avance real. La barra informa comprobantes

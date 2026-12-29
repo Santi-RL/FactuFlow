@@ -75,19 +75,6 @@ from app.services.lote_comprobantes_service import LoteComprobantesService
 FECHA_FISCAL_PRUEBA = date(2026, 8, 9)
 
 
-class _FechaFacturacionFija(date):
-    """Reloj de fecha determinista para validar la ventana fiscal."""
-
-    @classmethod
-    def today(cls) -> date:
-        """Devuelve la fecha fiscal explícita de estos escenarios."""
-        return cls(
-            FECHA_FISCAL_PRUEBA.year,
-            FECHA_FISCAL_PRUEBA.month,
-            FECHA_FISCAL_PRUEBA.day,
-        )
-
-
 @pytest.fixture(autouse=True)
 def _usar_ambiente_arca_productivo(monkeypatch: pytest.MonkeyPatch) -> None:
     """Fija el ambiente requerido por una acreditación RECE positiva."""
@@ -95,10 +82,10 @@ def _usar_ambiente_arca_productivo(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _fijar_reloj_facturacion(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Fija `date.today()` del servicio sin alterar la fecha del request."""
+    """Fija el día argentino sin alterar la fecha de la solicitud."""
     monkeypatch.setattr(
-        "app.services.facturacion_service.date",
-        _FechaFacturacionFija,
+        "app.arca.plazo_emision.hoy_argentino",
+        lambda: FECHA_FISCAL_PRUEBA,
     )
 
 
@@ -2077,6 +2064,7 @@ async def test_emitir_comprobante_post_arca_requiere_reconciliacion(
     commit_diferido: bool,
 ):
     """Si falla la persistencia posterior a CAE, la respuesta no es reintentable."""
+    _fijar_reloj_facturacion(monkeypatch)
 
     empresa_id = test_empresa.id
 
@@ -2499,6 +2487,9 @@ async def test_excepcion_inesperada_post_arca_requiere_reconciliacion(
     modo: str,
 ) -> None:
     """Individual y batch bloquean reintentos ante una excepción post-ARCA."""
+    monkeypatch.setattr(
+        "app.arca.plazo_emision.hoy_argentino", lambda: date(2026, 7, 13)
+    )
 
     class FakeWSFEClient:
         """Cliente WSFE que falla después de cruzar la frontera fiscal."""
@@ -2859,6 +2850,7 @@ async def test_sc09_resultado_arca_exige_cierre_durable_o_propaga_error_sanitiza
     respuesta_arca: str,
 ):
     """Rechazo y contradicción conservan su clasificación sólo con cierre durable."""
+    _fijar_reloj_facturacion(monkeypatch)
     incierta = respuesta_arca != "rechazo"
     cae_esperado = (
         "12345678901234"
@@ -3337,6 +3329,9 @@ async def _preparar_escenario_numeracion_batch(
     list[dict[str, object]],
 ]:
     """Configura un sublote homogéneo con datos fiscales sintéticos."""
+    monkeypatch.setattr(
+        "app.arca.plazo_emision.hoy_argentino", lambda: date(2026, 7, 29)
+    )
     punto_venta = PuntoVenta(
         numero=1,
         nombre="Principal",
@@ -3917,6 +3912,9 @@ async def test_emitir_comprobantes_lote_reconcilia_si_falla_cierre_intento_post_
     commit_diferido: bool,
 ):
     """Si falla cerrar el intento tras guardar CAE, no devuelve éxito reintentable."""
+    monkeypatch.setattr(
+        "app.arca.plazo_emision.hoy_argentino", lambda: date(2026, 7, 6)
+    )
     punto_venta = PuntoVenta(
         numero=1,
         nombre="Principal",
@@ -4146,6 +4144,9 @@ async def test_emitir_comprobante_usa_siguiente_arca_si_historia_local_es_parcia
     monkeypatch: pytest.MonkeyPatch,
 ):
     """La historia externa no bloquea si el número ARCA sigue estable."""
+    monkeypatch.setattr(
+        "app.arca.plazo_emision.hoy_argentino", lambda: date(2026, 7, 27)
+    )
     punto_venta = PuntoVenta(
         numero=1,
         nombre="Principal",

@@ -133,6 +133,21 @@ class PuntosVentaArcaService:
             for punto in puntos
         }
 
+    @classmethod
+    def sistema_habilitado_para_reserva(cls, puntos: list[Any], numero: int) -> str:
+        """Exige el punto CAE vigente sin sincronizar ni cambiar la referencia histórica."""
+        punto = cls._normalizar_puntos_remotos(puntos).get(numero)
+        if (
+            not punto
+            or punto["bloqueado"]
+            or punto["fecha_baja"]
+            or not cls._es_cae_compatible(str(punto["emision_tipo"]))
+        ):
+            raise ElegibilidadReceError(
+                "El punto reservado no está habilitado en ARCA."
+            )
+        return cls._sistema_webservice(str(punto["emision_tipo"]))
+
     @staticmethod
     async def _leer_puntos_lote(cuit: str, archivo_crt: str, archivo_key: str):
         """Consulta exclusivamente el listado, sin una sesión de base abierta."""

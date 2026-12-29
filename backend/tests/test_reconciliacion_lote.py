@@ -1,7 +1,9 @@
 """Casos donde una consulta de lote tiene que conservar la incertidumbre."""
 
 import re
-from datetime import date
+from datetime import date, timedelta
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from io import BytesIO
 from zipfile import ZipFile
 
@@ -21,6 +23,13 @@ from app.models.lote_comprobante import (
     LoteComprobanteGrupo as Grupo,
 )
 from app.models.usuario import Usuario
+from app.models.punto_venta import PuntoVenta
+from app.models.elegibilidad_rece import PuntoVentaElegibilidadReceRevision as Revision
+from app.services.elegibilidad_rece_service import (
+    CLASIFICADOR_WSFE_VERSION,
+    ElegibilidadReceService,
+)
+from app.services.reconciliacion_lote_service import REANUDACION_CONFIRMADA
 from app.arca.exceptions import ArcaConnectionError
 from app.schemas.lote_comprobante import ConfirmacionReanudacionLote
 from app.services.idempotencia_fiscal_service import IdempotenciaFiscalError
@@ -28,6 +37,332 @@ from app.services.lote_comprobantes_service import LoteComprobanteConflictoError
 from app.services.puntos_venta_arca_service import PuntosVentaArcaService
 from app.services.reconciliacion_lote_service import ReconciliacionLoteService
 from tests.integration.test_reconciliacion_lote_postgresql import preparar
+from tests.test_facturacion_service import FECHA_FISCAL_PRUEBA
+
+
+@pytest.mark.parametrize(
+    "caso",
+    [
+        "equivalente",
+        "cambio_fuente",
+        "clasificador",
+        "salto",
+        "cuit",
+        "fiscal",
+        "intermedia",
+        "modalidad",
+    ],
+)
+async def test_continuidad_de_la_reserva(db_session, monkeypatch, caso):
+    wsfe, params, _ = await preparar(db_session, monkeypatch)
+    originales = [wsfe.enviados.pop(n) for n in (2, 3)]
+    punto = await db_session.scalar(select(PuntoVenta))
+    punto.sistema = "Factura Electrónica - RECE - Web Services"
+    original = await db_session.scalar(select(Revision))
+    primera = original.id
+    if caso != "cambio_fuente":
+        # Representar una reserva nacida con evidencia WSFE, sin cambiar su ID.
+        original.fuente = "sincronizacion_wsfe"
+        original.evidencia_tipo = "wsfe_param_get_ptos_venta_v1"
+        original.evidencia_sha256 = None
+        original.documento_emitido_en = None
+        original.vigente_hasta = None
+        original.clasificador_version = CLASIFICADOR_WSFE_VERSION
+    await db_session.commit()
+    servicio = ReconciliacionLoteService(db_session)
+    plan = await servicio.preparar_reanudacion(*params)
+
+    for paso in (1, 2):
+        punto = await db_session.scalar(select(PuntoVenta))
+        await ElegibilidadReceService(db_session).aplicar_snapshot_wsfe_atomico(
+            [(punto, {}, not (paso == 1 and caso == "intermedia"), True)],
+            empresa_id=params[1],
+            empresa_cuit=wsfe.cuit,
+            ambiente="produccion",
+            actor_usuario_id=params[2],
+        )
+    intermedia = await db_session.scalar(select(Revision).where(Revision.revision == 2))
+    if caso == "salto":
+        await db_session.delete(intermedia)
+    if caso == "clasificador":
+        intermedia.clasificador_version = "anterior"
+    if caso == "cuit":
+        intermedia.empresa_cuit_snapshot = "0" * 11
+    if caso == "fiscal":
+        intermedia.punto_revision_fiscal = 2
+    if caso == "modalidad":
+        punto.sistema = "Otra modalidad"
+    await db_session.commit()
+    ultima = await db_session.scalar(select(Revision.id).where(Revision.revision == 3))
+    assert primera != ultima
+
+    async def renovar(*_, **__):
+        return False
+
+    async def enviar(solicitudes):
+        assert solicitudes == originales
+        wsfe.enviados.update({s.cbte_desde: s for s in solicitudes})
+        wsfe.habilitado_c = True
+
+    envio = AsyncMock(side_effect=enviar)
+    monkeypatch.setattr(wsfe, "fe_cae_solicitar_lote", envio)
+    monkeypatch.setattr(
+        PuntosVentaArcaService, "asegurar_comprobacion_reciente", renovar
+    )
+
+    def confirmar():
+        return servicio.reanudar_numeracion_reservada(
+            *params, _confirmar_plan(plan), "nueva"
+        )
+
+    if caso == "equivalente":
+        assert (await confirmar()).autorizados == 3
+        assert (await confirmar()).autorizados == 3
+        assert envio.await_count == 1
+        datos = await db_session.scalar(
+            select(Evento.metadata_json).where(Evento.accion == REANUDACION_CONFIRMADA)
+        )
+        assert (datos["revision_original"], datos["revision_comprobada"]) == (
+            primera,
+            ultima,
+        )
+        assert "comprobantes" not in datos["plan"]
+    else:
+        with pytest.raises(LoteComprobanteConflictoError, match="continuidad"):
+            await servicio.preparar_reanudacion(*params)
+        with pytest.raises(LoteComprobanteConflictoError, match="continuidad"):
+            await confirmar()
+        await db_session.rollback()
+        assert envio.await_count == 0
+        assert "requiere_reconciliacion" in set(
+            await db_session.scalars(select(Guarda.fase))
+        )
+        # La diferencia de revisión no impide recuperar un CAE ya otorgado.
+        wsfe.enviados[2] = originales[0]
+        assert (await servicio.verificar(*params)).autorizados == 2
+    assert set(await db_session.scalars(select(Guarda.elegibilidad_revision_id))) == {
+        primera
+    }
+
+
+@pytest.mark.parametrize(
+    "caso", ["bloqueado", "baja", "ausente", "incompatible", "consulta", "duplicado"]
+)
+async def test_control_en_vivo_antes_de_confirmar(db_session, monkeypatch, caso):
+    wsfe, params, _ = await preparar(db_session, monkeypatch)
+    for n in (2, 3):
+        wsfe.enviados.pop(n)
+    servicio = ReconciliacionLoteService(db_session)
+    plan = await servicio.preparar_reanudacion(*params)
+
+    async def lista():
+        if caso == "consulta":
+            raise ArcaConnectionError("Consulta interrumpida")
+        puntos = [
+            SimpleNamespace(
+                numero=9 if caso == "ausente" else 5,
+                emision_tipo="CAE" if caso == "incompatible" else "CAE - RECE",
+                bloqueado="S" if caso == "bloqueado" else "N",
+                fecha_baja="20260808" if caso == "baja" else None,
+            )
+        ]
+        return puntos * (2 if caso == "duplicado" else 1)
+
+    async def reciente(*_, **__):
+        return False
+
+    monkeypatch.setattr(
+        PuntosVentaArcaService, "asegurar_comprobacion_reciente", reciente
+    )
+    monkeypatch.setattr(wsfe, "fe_param_get_ptos_venta", lista)
+    envio = AsyncMock()
+    monkeypatch.setattr(wsfe, "fe_cae_solicitar_lote", envio)
+    with pytest.raises(LoteComprobanteConflictoError, match="siga habilitado"):
+        await servicio.preparar_reanudacion(*params)
+    with pytest.raises(LoteComprobanteConflictoError, match="siga habilitado"):
+        await servicio.reanudar_numeracion_reservada(
+            *params, _confirmar_plan(plan), "nueva"
+        )
+    envio.assert_not_awaited()
+    assert not await servicio._reanudaciones(params[0], params[1], params[3])
+    assert "requiere_reconciliacion" in set(
+        await db_session.scalars(select(Guarda.fase))
+    )
+
+
+@pytest.mark.parametrize("revocar", [False, True])
+async def test_consulta_durable_del_lote_no_reenvia(db_session, monkeypatch, revocar):
+    from app.services import verificacion_lotes_worker as cola
+    from app.core.config import settings
+
+    wsfe, params, _ = await preparar(db_session, monkeypatch)
+    wsfe.habilitado_c = True
+    envio = AsyncMock()
+    monkeypatch.setattr(wsfe, "fe_cae_solicitar_lote", envio)
+    monkeypatch.setattr(settings, "batch_worker_enabled", True)
+    servicio = ReconciliacionLoteService(db_session)
+    with pytest.raises(LoteComprobanteConflictoError):
+        await cola.solicitar(servicio, params[0], params[1] + 1, *params[2:])
+    await db_session.rollback()
+    assert (await cola.solicitar(servicio, *params)).en_curso
+    assert (await cola.solicitar(servicio, *params)).en_curso
+    evento = await cola.proxima(db_session)
+    assert evento
+    assert (await servicio.resumen(await db_session.get(Lote, params[0]))).en_curso
+    original = ReconciliacionLoteService.verificar
+
+    async def una_por_pagina(self, *args):
+        return await original(self, *args, limite=1)
+
+    monkeypatch.setattr(ReconciliacionLoteService, "verificar", una_por_pagina)
+    await cola.procesar_pagina(db_session, evento)
+    assert await cola.proxima(db_session) == evento
+    assert await db_session.scalar(select(func.count(Comprobante.id))) == 2
+    if revocar:
+        usuario = await db_session.get(Usuario, params[2])
+        usuario.activo = False
+        await db_session.commit()
+    db_session.expire_all()
+    consultas = len(wsfe.consultas)
+    await cola.procesar_pagina(db_session, evento)
+    assert await cola.proxima(db_session) is None
+    assert await db_session.scalar(select(func.count(Comprobante.id))) == (
+        2 if revocar else 3
+    )
+    if revocar:
+        assert len(wsfe.consultas) == consultas
+        assert (
+            await db_session.get(Lote, params[0])
+        ).estado == "requiere_reconciliacion"
+    else:
+        assert (await servicio.verificar(*params)).sin_enviar == 1
+    envio.assert_not_awaited()
+
+
+def _confirmar_plan(plan):
+    return ConfirmacionReanudacionLote(
+        huella=plan.huella,
+        fecha_emision=plan.fecha_emision,
+        punto_venta=plan.punto_venta,
+        acepta_emision=True,
+    )
+
+
+@pytest.mark.parametrize("causa", ["consulta", "correlativo", "fecha"])
+async def test_corte_previo_exige_plan_y_clave_nuevos(db_session, monkeypatch, causa):
+    wsfe, params, _ = await preparar(db_session, monkeypatch)
+    originales = [wsfe.enviados.pop(n) for n in (2, 3)]
+    envios = []
+    servicio = ReconciliacionLoteService(db_session)
+    anterior = _confirmar_plan(await servicio.preparar_reanudacion(*params))
+    consultas = 0
+
+    async def ultimo(*_):
+        nonlocal consultas
+        consultas += 1
+        if consultas == 3:  # Control final, con la confirmación persistida.
+            if causa == "consulta":
+                raise ArcaConnectionError("Consulta interrumpida")
+            if causa == "correlativo":
+                return 2
+            monkeypatch.setattr(
+                "tests.test_facturacion_service.FECHA_FISCAL_PRUEBA",
+                FECHA_FISCAL_PRUEBA + timedelta(days=11),
+            )
+        return len(wsfe.enviados)
+
+    async def enviar(solicitudes):
+        assert solicitudes == originales
+        envios.append([s.cbte_desde for s in solicitudes])
+        wsfe.enviados.update({s.cbte_desde: s for s in solicitudes})
+        wsfe.habilitado_c = True
+
+    async def reciente(*_, **__):
+        return False
+
+    monkeypatch.setattr(
+        PuntosVentaArcaService, "asegurar_comprobacion_reciente", reciente
+    )
+    monkeypatch.setattr(wsfe, "fe_comp_ultimo_autorizado", ultimo)
+    monkeypatch.setattr(wsfe, "fe_cae_solicitar_lote", enviar)
+
+    with pytest.raises(LoteComprobanteConflictoError, match="No se envió el tramo"):
+        await servicio.reanudar_numeracion_reservada(*params, anterior, "primera")
+    monkeypatch.setattr(
+        "tests.test_facturacion_service.FECHA_FISCAL_PRUEBA", FECHA_FISCAL_PRUEBA
+    )
+    assert not envios
+    assert "requiere_reconciliacion" in set(
+        await db_session.scalars(select(Guarda.fase))
+    )
+    await db_session.rollback()
+    db_session.expire_all()
+    servicio = ReconciliacionLoteService(db_session)
+    estado = await servicio.reanudar_numeracion_reservada(*params, anterior, "primera")
+    assert (estado.autorizados, estado.pendientes, estado.sin_enviar) == (1, 2, 1)
+    assert consultas == 3
+    with pytest.raises(LoteComprobanteConflictoError, match="Volvé a confirmar"):
+        await servicio.reanudar_numeracion_reservada(*params, anterior, "demorada")
+    nuevo = _confirmar_plan(await servicio.preparar_reanudacion(*params))
+    assert nuevo.huella != anterior.huella
+    with pytest.raises(LoteComprobanteConflictoError, match="esa clave"):
+        await servicio.reanudar_numeracion_reservada(*params, nuevo, "primera")
+    assert not envios
+    final = await servicio.reanudar_numeracion_reservada(*params, nuevo, "segunda")
+    assert (final.autorizados, final.pendientes, final.sin_enviar) == (3, 0, 1)
+    assert envios == [[2, 3]]
+    assert (
+        await servicio.reanudar_numeracion_reservada(*params, anterior, "primera")
+        == final
+    )
+    assert envios == [[2, 3]]
+
+
+@pytest.mark.parametrize("momento", ["sin_prueba", "tras_invocar"])
+async def test_corte_sin_evidencia_sigue_bloqueado(db_session, monkeypatch, momento):
+    wsfe, params, _ = await preparar(db_session, monkeypatch)
+    for numero in (2, 3):
+        wsfe.enviados.pop(numero)
+    servicio = ReconciliacionLoteService(db_session)
+    confirmacion = _confirmar_plan(await servicio.preparar_reanudacion(*params))
+
+    async def reciente(*_, **__):
+        return False
+
+    async def corte(*_):
+        raise ArcaConnectionError("Corte de red")
+
+    monkeypatch.setattr(
+        PuntosVentaArcaService, "asegurar_comprobacion_reciente", reciente
+    )
+    enviar = AsyncMock(side_effect=corte)
+    monkeypatch.setattr(wsfe, "fe_cae_solicitar_lote", enviar)
+    if momento == "sin_prueba":
+        monkeypatch.setattr(
+            wsfe,
+            "fe_comp_ultimo_autorizado",
+            AsyncMock(side_effect=[1, 1, ArcaConnectionError("Corte")]),
+        )
+        commit = db_session.commit
+
+        async def interrumpir_registro():
+            await commit()
+            raise RuntimeError("Interrupción después del primer commit")
+
+        with monkeypatch.context() as mp:
+            mp.setattr(db_session, "commit", interrumpir_registro)
+            with pytest.raises(RuntimeError, match="Interrupción"):
+                await servicio.reanudar_numeracion_reservada(
+                    *params, confirmacion, "clave"
+                )
+    else:
+        await servicio.reanudar_numeracion_reservada(*params, confirmacion, "clave")
+    assert (
+        await servicio.reanudar_numeracion_reservada(*params, confirmacion, "clave")
+    ).pendientes == 2
+    with pytest.raises(LoteComprobanteConflictoError, match="Verificá su resultado"):
+        await servicio.reanudar_numeracion_reservada(*params, confirmacion, "otra")
+    assert enviar.await_count == int(momento == "tras_invocar")
 
 
 async def test_plan_reanudacion_conserva_rango_y_no_envia(db_session, monkeypatch):
@@ -41,6 +376,10 @@ async def test_plan_reanudacion_conserva_rango_y_no_envia(db_session, monkeypatc
     assert plan.ultimo_autorizado_arca == 1
     assert plan.autorizados_coincidentes == 0
     assert plan.cantidad_por_encima_del_correlativo == 2
+    assert not plan.requiere_verificacion
+    assert [c.numero for c in plan.comprobantes] == [2, 3]
+    assert all(c.descripciones and c.receptor for c in plan.comprobantes)
+    assert plan.totales_por_moneda == {"PES": sum(c.total for c in plan.comprobantes)}
     assert (plan.primer_numero_a_enviar, plan.ultimo_numero_a_enviar) == (2, 3)
     assert plan.sin_enviar == 1
     assert plan.huella == (await servicio.preparar_reanudacion(*params)).huella

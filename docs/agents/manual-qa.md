@@ -501,6 +501,32 @@ estos fallos ni pedir CAE reales como smoke productivo.
 Con ARCA simulada, abrir el lote A/B/C/D del [diseño fiscal](pf-02-04-reconciliacion-integral-design.md#recuperación-moderna-de-lotes).
 Verificar B desde dos sesiones, dejar que C siga inconcluso y reabrir el detalle.
 Comprobar que B tiene un único comprobante y puede abrirse desde Comprobantes,
-que C conserva la guarda y que D figura sin enviar. Resolver C y revisar que
-sólo D pueda volver a seleccionarse con confirmación fiscal. Repetir con el
-pendiente en otra página, por teclado y en pantalla pequeña.
+que C conserva la guarda y que D figura sin enviar. Abrir **Revisar
+comprobantes sin enviar** durante la consulta. Solo debe aparecer D con
+sus filas, fecha e importe, sin opción de emitir. Cerrar y volver al lote.
+Resolver C y revisar que únicamente D quede en la confirmación separada.
+Probar un rechazo anterior, vencimiento, cambio de emisor y dos confirmaciones
+simultáneas. Comprobar que el vencimiento impide confirmar y que solo se
+encola una vez la selección vigente. Repetir con el pendiente en otra página,
+por teclado y en pantalla pequeña.
+
+Para el [ensayo de reapertura](pf-02-remanente.md#reapertura-y-comprobación-del-punto-de-venta),
+usar 101 grupos en orden de Excel. A ya está autorizado. B recibió autorización
+sin respuesta local. C sigue reservado. Los 98 restantes nunca se enviaron.
+Cerrar el navegador después de solicitar la verificación y reiniciar el
+worker local. Desde otra sesión, comprobar que B se recuperó sin reenviarlo.
+Confirmar solo C y perder la respuesta después de su autorización simulada.
+Reabrir el lote y comparar las dos páginas con la selección completa.
+Distinguir en pantalla los pendientes de la página y los de todo el lote.
+
+Repetir con la misma revisión del punto y con una nueva consulta de ARCA
+que devuelve los mismos datos. En ambos casos, confirmar solo los 98,
+recargar y cotejar las 101 autorizaciones y sus vínculos. La segunda página
+debe indicar un pendiente de los 98 y mostrar la fila como «Sin enviar».
+Verificar que el reintento general explica el alcance si también hay rechazos.
+
+Cambiar la fuente, intercalar una revisión negativa o simular una consulta
+fallida. Comprobar que se puede revisar sin confirmar y que siguen las tres
+autorizaciones, sin otra solicitud ni cambios de fecha o numeración. Repetir
+el cambio entre la vista y el envío. El servidor debe rechazar la selección
+y la pantalla retirar la confirmación anterior.

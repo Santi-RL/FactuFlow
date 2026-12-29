@@ -1617,7 +1617,17 @@ describe("LotesComprobantesView", () => {
           },
         },
       };
-      const wrapper = await mountView([], [lote], lote);
+      const wrapper = await mountView([], [lote], lote, {
+        ...gruposPageMock(),
+        items: [{
+          ...grupoDetalleMock(),
+          estado: "fallido",
+          mensajes_json: [],
+          sin_enviar_en_operacion: operacion === 31,
+        }],
+      });
+      const estado = wrapper.get('[data-testid="detalle-comprobantes-lote"] tbody');
+      expect(estado.text()).toContain(operacion === 31 ? "Sin enviar" : "Fallido");
       const resultado = wrapper.get('[data-testid="resultado-lote"]');
       expect(resultado.text()).toContain(
         operacion === 31
@@ -1658,6 +1668,8 @@ describe("LotesComprobantesView", () => {
       ...loteResumenMock(),
       estado: "requiere_reconciliacion",
       grupos_validos: 0,
+      total_grupos: 101,
+      grupos_emitidos: 3,
       mensaje_resumen:
         "El procesamiento quedó en estado incierto. No reintentes este lote.",
       totales_listos_para_emitir: {
@@ -1678,17 +1690,18 @@ describe("LotesComprobantesView", () => {
     };
     const wrapper = await mountView([], [lote], lote, {
       items: [grupo],
-      page: 1,
+      page: 2,
       per_page: 100,
-      total: 1,
-      total_pages: 1,
+      total: 101,
+      total_pages: 2,
       estado: null,
     });
 
     expect(wrapper.get('[data-testid="resultado-lote"]').text()).toContain("Emisión sin confirmar");
     expect(wrapper.find('[data-testid="avance-lote"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="totales-lote"]').exists()).toBe(false);
-    expect(wrapper.text()).toContain("1 pendiente visible");
+    expect(wrapper.text()).toContain("98 pendientes en el lote");
+    expect(wrapper.text()).not.toContain("1 pendiente visible");
     expect(wrapper.text()).toContain(
       "El procesamiento quedó en estado incierto. No reintentes este lote.",
     );
@@ -1814,7 +1827,7 @@ describe("LotesComprobantesView", () => {
     expect((resolucion.element as HTMLDetailsElement).open).toBe(false);
     expect(resolucion.text()).toContain("Abrir resolución");
     expect(resolucion.text()).toContain(
-      "Modo sensible para reintentar, descartar o reconciliar",
+      "Revisá los comprobantes antes de decidir",
     );
 
     (resolucion.element as HTMLDetailsElement).open = true;
@@ -1824,7 +1837,7 @@ describe("LotesComprobantesView", () => {
     expect((resolucion.element as HTMLDetailsElement).open).toBe(true);
     expect(resolucion.text()).toContain("Cerrar resolución");
     expect(resolucion.text()).toContain(
-      "Reintenta fallidos cuando quieras emitirlos desde FactuFlow",
+      "El reintento incluye todos los fallidos habilitados del lote",
     );
   });
 

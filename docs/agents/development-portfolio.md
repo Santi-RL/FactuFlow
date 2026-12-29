@@ -1,6 +1,6 @@
 # Portafolio activo de desarrollo
 
-Última revisión: 22/12/2026
+Última revisión: 28/12/2026
 
 Estado: VIGENTE.
 
@@ -42,9 +42,9 @@ la operación productiva.
 | PF-17/PF-13, formato argentino y claridad visible | Cerrado | P3 administrativa | Fechas y números argentinos en formularios, reportes, PDF y ejemplos de plantillas | [Diseño de ambos cortes](pf-17-13-formato-argentino-design.md); precio unitario de facturas y notas implementado |
 | PF-04/PF-17, atribución del ranking | Más adelante | P2 administrativa | Separar ventas sin receptor identificable y evitar atribuirlas al primer nombre | Identidad fiscal por tipo y número, vínculo opcional y lecturas A-03; sin adelantar Ahora/Después |
 | PF-05 | Más adelante | P2 fiscal | Reconstrucción histórica externa opcional, reanudable y con procedencia desde ARCA | PF-04; no bloquea emisión, padrón, notas ni reconciliación local |
-| PF-02/PF-13/PF-17, recuperación de lotes | Ahora 1, próxima versión | P1 | Recuperar desde el lote original y seguir la verificación en segundo plano, con un próximo paso comprensible para administración | [Aceptación del corte](#recuperación-de-lotes-de-emisión-masiva) |
-| PF-13/PF-17, vencimiento desde Excel | Ahora, próxima versión | P2 operativa | Guardar la política y calcular el vencimiento de cada comprobante | [Perfil, validación y revisión de fechas](pf-13-plantillas-contables-design.md#vencimiento-desde-excel) |
-| PF-17, ancho útil de emisión masiva | Ahora, próxima versión | P2 de usabilidad | Aprovechar el ancho desde «Validar archivo» sin desplazar controles ni recortar importes | [Matriz de pantallas y revisión local](pf-17-lotes-ui-design.md#ancho-completo-desde-validar-archivo) |
+| PF-02/PF-13/PF-17, recuperación de lotes | Ahora 1 | P1 | Recuperar desde el lote original y seguir la verificación en segundo plano, con un próximo paso comprensible para administración | [Aceptación del corte](#recuperación-de-lotes-de-emisión-masiva) |
+| PF-13/PF-17, vencimiento desde Excel | Ahora, independiente | P2 operativa | Guardar la política y calcular el vencimiento de cada comprobante | [Perfil, validación y revisión de fechas](pf-13-plantillas-contables-design.md#vencimiento-desde-excel) |
+| PF-17, ancho útil de emisión masiva | Ahora, independiente | P2 de usabilidad | Aprovechar el ancho desde «Validar archivo» sin desplazar controles ni recortar importes | [Matriz de pantallas y revisión local](pf-17-lotes-ui-design.md#ancho-completo-desde-validar-archivo) |
 | PF-13/PF-17/PF-15, diagnóstico y corrección de fallidos | Ahora 3, alcance por delimitar | P2 operativa | Explicar el motivo por fila, seleccionar fallidos y corregir datos con trazabilidad interna | [Diseño y aceptación](pf-13-17-diagnostico-recuperacion-lotes-design.md) sobre la recuperación del lote original |
 | PF-13/PF-17, plazo y remanente | Después 1 | P1 | Mostrar el plazo y preparar las filas nunca enviadas con otra fecha expresa cuando venza | Recuperación del lote original y validación fiscal común |
 | PF-13/PF-15/PF-17, cierre y rendimiento | Más adelante | P2 | Cubrir todas las filas resueltas, identificar borradores sustituidos y medir cada etapa | [Seguimiento del lote](#recuperación-de-lotes-de-emisión-masiva) y vínculo interno de corrección |
@@ -53,10 +53,10 @@ la operación productiva.
 | PF-14 | Ahora 2 | P2 | Contratos HTTP, errores y concurrencia CRUD coherentes | Consumido por UI, soporte y procesos largos |
 | PF-18/PF-09, padrón | Después 2 | P2 fiscal/administrativa | Situación registral desde ARCA, actualización de clientes, alta de emisores y opción para completar receptores de Excel por CUIT | [Padrón](pf-18-09-padron-clientes-emisores-design.md); WSAA necesario y receptor/preparación comunes |
 | PF-03/PF-04/PF-13, categorías de importes | Más adelante | P2 fiscal | Tasa cero, exento, no gravado, tributos y alícuotas con soporte completo | [Importes/previsualización](pf-03-04-importes-previsualizacion-design.md); PF-04/PF-12 |
-| PF-10 | Más adelante | P2 | Resguardo confirmado, exportaciones y liberación segura de almacenamiento | PF-04, PF-11 y propiedad de artefactos |
+| PF-10 | Más adelante | P2 | Exportaciones interrumpidas, protección de evidencia y espacio recuperado | PF-04, PF-11 y propiedad de artefactos |
 | PF-11/PF-15, automatización posterior | Más adelante | P2 | Backups cifrados automatizados, retención, alertas y recuperación hacia un VPS nuevo | Recuperación operativa; diseño específico al abrir el corte e instalación en el plano de control |
 | PF-13, plantillas y procesos largos | Más adelante | P2 fiscal/operativa | Interpretación contable verificable y lotes eficientes | PF-01/PF-03, garantías PF-12/PF-14 y UX PF-17; [plantillas](pf-13-plantillas-contables-design.md) |
-| PF-13, alícuotas por fila | Análisis para la próxima versión | Sin prioridad de implementación | Evaluar columna «IVA %» frente a valor fijo con las tasas ya soportadas | Constructor existente, importes comunes y validación de neto/IVA/total; sin cambios en v0.3.8 |
+| PF-13, alícuotas por fila | Más adelante, análisis | Sin prioridad de implementación | Evaluar columna «IVA %» frente a valor fijo con las tasas ya soportadas | Constructor existente, importes comunes y validación de neto/IVA/total |
 | PF-16 | Más adelante | P2/P3 | Calidad dirigida por riesgo y puerta para distribución a terceros | CI actual y documentación viva |
 | PF-17 | Más adelante | P2/P3 | UX administrativa, accesibilidad y recuperación de errores | PF-03, PF-07, PF-14 y PF-15 |
 | PF-17/PF-13, consumidor final en emisión manual | Más adelante | Sin prioridad asignada | Permitir B/C con nombre sin exigir un número ficticio | [Identificación y aceptación](#consumidor-final-en-emisión-manual) |
@@ -99,13 +99,17 @@ la [política de Dependabot](security.md#propuestas-de-dependabot) y las
 
 ### Recuperación de lotes de emisión masiva
 
-- **P1, próxima versión.** Entregar juntos la reanudación desde el lote
+- **Ahora 1, P1.** Conservar juntos la reanudación desde el lote
   original y el seguimiento de su verificación. Reutilizar el
   [contrato de recuperación fiscal](pf-02-04-reconciliacion-integral-design.md#recuperación-moderna-de-lotes)
   y el [parche de reintentos seguros](pf-13-17-reintentos-seguros-parche.md).
   Conservar la reserva, la comprobación de duplicados y la confirmación fiscal
-  del tramo. Preparar el resto en paralelo y habilitar su envío solo cuando
-  la evidencia permita continuar.
+  del tramo. La [revisión de los nunca enviados](pf-02-remanente.md)
+  está disponible durante la verificación. El envío con la fecha original
+  exige el cierre y una confirmación separada. Las dos vías comparten el
+  [criterio de continuidad del punto](pf-02-remanente.md#reapertura-y-comprobación-del-punto-de-venta).
+  Verificar en cada corte la separación entre pendientes de una página,
+  selección completa y reintento general.
 - **Aceptación para administración.** Tras una interrupción, la persona puede
   retomar desde la lista o el detalle del mismo lote. Allí ve qué ocurrió,
   cuántos comprobantes se autorizaron, cuántos están por verificar, cuántos
@@ -113,16 +117,26 @@ la [política de Dependabot](security.md#propuestas-de-dependabot) y las
   avance, revisar lo pendiente o confirmar el siguiente tramo habilitado.
   Conservar el motivo técnico en el historial de soporte y expresar el
   mensaje visible en lenguaje administrativo.
-- **Aceptación operativa.** Probar con ARCA simulada una reserva mayor que el
-  límite vigente, una respuesta interrumpida tras autorizar y la reanudación
-  después de recargar. Cada CAE recuperado se registra una sola vez y la
-  aplicación muestra el mismo avance al volver al lote.
+- **[Reservas, P1](pf-02-reanudacion-reservas.md).** PF-02 preserva la identidad original y la prueba de
+  autorización. Distinguir una actualización equivalente del punto de un cambio
+  efectivo, incluso si hubo cambios intermedios. Separar el corte acreditado
+  antes de transmitir de la respuesta perdida. Una ausencia de respuesta o
+  el tiempo transcurrido jamás justifican reenvío ni liberación.
+- **Aceptación operativa.** Con ARCA simulada, probar una reserva mayor que
+  el límite, dos operadores, pérdida de respuesta tras autorizar, cierre del
+  navegador y reinicio. PF-13 continúa las consultas, registra cada CAE una
+  vez y conserva la partición y el motivo. PF-17 muestra avance y revisión
+  exacta del tramo, incluidos concepto, descripción, importes, fecha y punto.
+  Verificar que otro emisor o un acceso revocado no permitan confirmar.
+  Mantener el [control del plazo junto al envío](pf-02-plazo-emision.md)
+  y la confirmación expresa de cada tramo.
 - **Ahora 3, P2.** El [diseño de diagnóstico y corrección](pf-13-17-diagnostico-recuperacion-lotes-design.md)
   amplía el detalle de los rechazos y las acciones por fila. Reutiliza la
   verificación P1 y la selección de grupos del servidor. Preparar una
   corrección no permite cambiar un tramo reservado ni reenviar un resultado
   incierto.
-- **Después, P1.** Probar el cambio de día mientras el lote espera en la cola.
+- **Después, P1.** Mostrar el plazo de la cola y preparar el remanente
+  con una nueva fecha explícita si la original venció.
   El nuevo envío requiere confirmación de la fecha para la selección de filas
   nunca enviadas. Preservar período de servicio y vincular el nuevo intento
   con el origen.
@@ -215,6 +229,19 @@ y de la atribución de ventas en el ranking.
 
 ### PF-10/PF-13/PF-16/PF-17/PF-18
 
+- PF-10, P2. El resguardo con ZIP, confirmación de descarga y liberación
+  ya existe en [Sistema](../api/README.md). Probar interrupción, abandono,
+  reinicio y liberación repetida. Medir espacio efectivo y proteger la
+  evidencia histórica, los archivos ajenos y las copias aún necesarias.
+  Mantener la política vigente de conservación.
+- PF-13, P2. Medir memoria, duración y almacenamiento por etapa. Reutilizar
+  la cola existente y separar la eficiencia general de la verificación P1.
+- PF-17, P3. Desde el editor del punto, consultar por serie y mostrar el
+  momento de la consulta, indicando si no se obtuvo respuesta. El próximo número puede
+  cambiar. La consulta no reserva, sincroniza ni solicita CAE.
+- PF-18, P3. Delimitar cada integración por tarea de facturación, permiso,
+  emisor y datos mínimos. Simplificar la instalación y verificar una demo
+  reproducible con datos sintéticos.
 - PF-03/PF-13: [importes y previsualización común](pf-03-04-importes-previsualizacion-design.md).
   El corte P1 cerrado corrige tasas convertidas a cero y diferencias de revisión sin
   cambiar redondeos; la ampliación P2 cubre categorías hasta PDF e informes.
@@ -240,7 +267,7 @@ y de la atribución de ventas en el ranking.
   concentra motivo, fuentes, transición legacy y aceptación; no modifica el
   contrato cerrado de duplicados ni reinterpreta el parche RG 5616.
 - PF-13, con PF-17: constructor de plantillas e importación contable con
-  `FC`/`NC`/`ND`, letra, CUIT y condición IVA por fila; requisitos condicionales,
+  `FC`/`NC`/`ND`, letra, CUIT y condición IVA por fila; guía de adaptación de formatos anteriores solo para nuevas cargas, requisitos condicionales,
   vista de interpretación y mensajes que identifiquen fila y columna. **P2,
   Más adelante**. Distinguir tipo y número de documento y mostrar la procedencia
   del receptor y de las fechas. Aceptar equivalencias inequívocas como
@@ -252,7 +279,7 @@ y de la atribución de ventas en el ranking.
   lotes ni incorpora una segunda línea de constructor.
   Consume preparación común y consultas registrales anticipadas cuando estén
   disponibles; no exige terminar el rediseño UI ni consultar ARCA por cada fila.
-- PF-13, **análisis para la próxima versión, sin prioridad de implementación**:
+- PF-13, **análisis sin prioridad de implementación**:
   evaluar la declaración de «IVA %» por fila para archivos con alícuotas
   distintas y el valor fijo para archivos homogéneos. El constructor ya admite
   ambos orígenes; analizar su uso y claridad antes de decidir cambios de
@@ -260,8 +287,10 @@ y de la atribución de ventas en el ranking.
   sintéticos y revisión de «Importe neto», IVA calculado y total de control.
   Conservar precisión, confirmación fiscal, snapshots y versiones históricas;
   no confundir tasa cero con las categorías fiscales pendientes. Este análisis
-  no autoriza implementación ni modifica plantillas actuales o v0.3.8.
-- PF-18/PF-17, P2: cantidad y total en pesos del mes actual y anterior por fecha
+  no autoriza implementación ni modifica plantillas actuales.
+- PF-18/PF-17, P2. Distinguir un error de lectura de cero ventas o de la
+  ausencia confirmada de certificado, sin esperar los nuevos indicadores.
+  Para el resumen mensual, cantidad y total en pesos del mes actual y anterior por fecha
   del comprobante, períodos explícitos y último comprobante con sus dos fechas.
   Las notas de crédito restan del importe, no de la cantidad. El
   [diseño del dashboard mensual](pf-18-dashboard-mensual-design.md) define
@@ -308,7 +337,7 @@ y de la atribución de ventas en el ranking.
   afirma que faltan todos los registros ni invita a emitir el primer
   comprobante cuando existen otros fuera del filtro. Conservar el mensaje
   inicial de una lista realmente vacía y la consulta limitada al emisor activo.
-- PF-16/PF-17, P3, después del primer release de duplicados: completar las
+- PF-16/PF-17, P3. Para el diálogo de duplicados, completar las
   comprobaciones adicionales de zoom real al 200 % y lector de pantalla del
   diálogo, y corregir detalles visuales menores sin impacto operativo o fiscal.
   Incluye el favicon que aún apunta a un recurso inexistente y la separación
@@ -458,13 +487,12 @@ se integra por su propio contrato y checks. No se exige cerrar todos los P1 en
 una única unidad ni se bloquea una reparación esperando su propio resultado.
 Los cortes de notas individuales y descarga directa/ZIP tienen contratos
 implementados; su publicación se consulta en sus dossiers y su operación en el
-plano de control. Ahora 1 une recuperación y verificación de lotes para la
-próxima versión. Los dos [ajustes de carga masiva](../../ROADMAP.md#ajustes-de-carga-masiva-para-la-próxima-versión)
-son independientes de esa entrega P1. Se mantiene el orden de plataforma
-(Ahora 2) y diagnóstico de fallidos (Ahora 3). Después se abordan el plazo
-fiscal del remanente y el padrón. La historia externa PF-05
-permanece Más adelante y no bloquea estos consumidores. El constructor y las categorías
-completas son P2. El orden autoritativo está en el roadmap.
+plano de control. La recuperación y la verificación de lotes forman una entrega.
+Los [ajustes de carga masiva](../../ROADMAP.md#ajustes-independientes-de-carga-masiva)
+son independientes de ese P1.
+La nueva preparación por vencimiento y el padrón mantienen sus dependencias.
+La historia externa PF-05 permanece en «Más adelante» sin bloquear estos
+consumidores. El constructor y las categorías completas son P2. El orden autoritativo está en el roadmap.
 El parche RG 5616 cerrado se
 consulta en su [contrato](rg-5616-condicion-iva-receptor-parche.md) y
 [dossier fiscal](../project/releases/rg5616-condicion-iva.md).
@@ -501,7 +529,7 @@ del constructor.
 
 ## Líneas cerradas
 
-El mantenimiento de dependencias incorpora psycopg2-binary 2.9.13,
+En su momento, el mantenimiento de dependencias incorporó psycopg2-binary 2.9.13,
 Vitest/coverage-v8 5.0.3, FastAPI 0.143.0 y SQLAlchemy 2.1.4, junto con la
 migración conjunta de ESLint y sus reglas. Conserva los pools SQLite de
 archivo/memoria, la protección de solo lectura PF-19 y los contratos fiscales.
@@ -509,11 +537,11 @@ El [dossier de mantenimiento](../project/analysis/dependencias-2026-10.md)
 conserva alcance, pruebas y trazabilidad de PR. No cierra los hallazgos de
 Security Cloud ni las otras líneas PF-12/PF-16, y no implica despliegue.
 
-El mantenimiento de CI usa `actions/setup-python` 7 en sus tres consumidores,
+La migración de CI adoptó `actions/setup-python` 7 en sus consumidores,
 conservando Python 3.11, caché y puertas completas. No cambia el runtime de
 FactuFlow, no despliega ni cierra las actualizaciones restantes de dependencias.
 
-El lint del frontend usa ESLint 10.12.0 y @eslint/js 10.0.1, con
+La migración de lint del frontend incorporó ESLint 10.12.0 y @eslint/js 10.0.1, con
 eslint-plugin-vue 10.11.1 y typescript-eslint 8.71.1. La migración conjunta
 conserva cero warnings y mensajes públicos; los errores preservan su causa.
 
@@ -526,8 +554,9 @@ Este cierre de código no acredita cierre remoto de Security Cloud ni despliegue
 La puerta de cobertura del frontend aplica los mínimos globales originales y
 comprueba con la CLI real el rechazo de cobertura insuficiente y la aceptación
 de cobertura suficiente. Su contrato vive en [testing](testing.md#frontend) y
-la evidencia de cierre en el changelog. Vitest/coverage-v8 usan 5.0.3 con la
-misma puerta; las demás líneas PF-16 siguen pendientes.
+la evidencia de cierre en el changelog. Las versiones vigentes se consultan en el
+[manifiesto](../../frontend/package.json) y su archivo de bloqueo. Las demás
+líneas PF-16 siguen pendientes.
 
 La capacidad A-01 está implementada mediante el [contrato de persistencia fiel](pf-03-04-14-persistencia-fiel-design.md):
 representación exacta, migración en ambos motores y consumidores integrados, con

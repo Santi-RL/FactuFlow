@@ -842,6 +842,7 @@ GET /api/lotes-comprobantes/{lote_id}/coincidencias
 GET /api/lotes-comprobantes/{lote_id}
 GET /api/lotes-comprobantes/{lote_id}/resultados
 GET /api/lotes-comprobantes/{lote_id}/archivo-observado
+GET /api/lotes-comprobantes/{lote_id}/plan-remanente
 GET /api/lotes-comprobantes/{lote_id}/plan-reanudacion
 POST /api/lotes-comprobantes/{lote_id}/reanudar-numeracion-reservada
 ```
@@ -873,14 +874,55 @@ por separado para aislarlo. El detalle paginado
 identifica con `verificacion_propia` los grupos excluidos de la reconciliación
 externa. Un cambio de operación o una selección no verificable devuelve 409.
 
+Con `background=true` y `despues=0`, si hay worker, la API encarga una
+ronda de consulta, devuelve `en_curso=true` y conserva el cursor en el servidor.
+La ronda recorre páginas de cinco. El resumen refleja el avance. Consultar
+`GET /api/lotes-comprobantes/{lote_id}/resumen` hasta el cierre de la operación
+o el fin de la ronda. Un pedido repetido durante la ronda conserva su actor.
+Sin worker, o al continuar por cursor, se mantiene la respuesta por página.
+Verificar nunca habilita una solicitud automática de CAE.
+
+El [plan de comprobantes nunca enviados](../agents/pf-02-remanente.md)
+se obtiene con `plan-remanente?operacion_id=…`. Devuelve `comprobantes`,
+`totales_por_moneda` y, cuando corresponde, `bloqueo`. Durante la verificación
+la revisión es local. Con cierre probado y fecha vigente, consulta los
+puntos en ARCA sin sincronizar ni solicitar CAE. Para ofrecer confirmación
+exige serie disponible y continuidad de la acreditación según el criterio
+de las reservas. Ante cambio de fuente, interrupción del historial o fallo
+de consulta devuelve el detalle sin confirmación. El origen ajeno, una
+selección vacía o evidencia insuficiente impiden preparar la selección.
+En la página de grupos, `sin_enviar_en_operacion` distingue el resultado
+del cierre vigente dentro del filtro `fallido`. Es informativo y por sí solo
+no demuestra la ausencia de envíos anteriores.
+
+Con cierre comprobado, presentar `mensaje_confirmacion_fecha_fiscal` y usar
+`POST /api/lotes-comprobantes/{lote_id}/reintentar-fallidos?background=true`
+con `operacion_remanente_id` y los `grupo_ids` exactos del plan, sin omisiones
+ni repeticiones. Requiere `X-Idempotency-Key`, `X-Confirmacion-Fecha-Fiscal`
+con `confirmacion_fecha_fiscal` y la aceptación de duplicados si corresponde.
+El origen integra la identidad de la solicitud. Un conflicto exige actualizar
+el lote. Sin el campo de origen, se conserva el contrato de reintento general.
+
 Las dos rutas de reanudación reciben el parámetro `operacion_id`. El plan
 distingue el rango reservado completo del próximo tramo, delimitado por
 `primer_numero_a_enviar` y `ultimo_numero_a_enviar` según la capacidad de
-ARCA. La confirmación envía `huella`, `fecha_emision`, `punto_venta` y
+ARCA. `comprobantes` y `totales_por_moneda` describen únicamente ese tramo,
+con importes decimales. Si `requiere_verificacion` es verdadero o el rango
+está vacío, verificar la operación antes de continuar. La confirmación
+envía `huella`, `fecha_emision`, `punto_venta` y
 `acepta_emision: true` con una `X-Idempotency-Key` por tramo. La respuesta usa el
 contrato de `verificar-estado`. El cliente debe verificar todos los CAE de un
 tramo y obtener un plan nuevo antes de confirmar el siguiente. Una respuesta
 incierta conserva la guarda de la operación.
+
+La reanudación exige un control en vivo del punto. Si cambió la revisión,
+solo una cadena completa de observaciones equivalentes de WSFE permite
+continuar. Cambiar de fuente requiere revisión. Un conflicto antes de
+transmitir el tramo conserva la numeración. Si el sistema acredita la
+interrupción del control final, verificar el lote y obtener un plan nuevo
+antes de confirmar con otra clave. Repetir la misma clave y el mismo plan
+solo relee el resultado. Nunca reintentar automáticamente tras un error.
+Ver [condiciones de recuperación](../agents/pf-02-reanudacion-reservas.md).
 
 Para el ciclo de polling de un lote activo, usar
 `GET /api/lotes-comprobantes/{lote_id}/seguimiento`. Es una allowlist mínima:

@@ -3,10 +3,8 @@
 Fecha: 04/11/2026.
 
 Estado: contrato del corte implementado; publicación y despliegue separados.
-Prioridad P3 administrativa, Ahora 1 por decisión explícita de Santi:
-implementar este corte pequeño y preparar su salida a producción antes de
-continuar PF-04/PF-02. Las operaciones de Git, publicación y despliegue conservan
-sus autorizaciones propias. La implementación es nivel 2 por
+Prioridad histórica P3 administrativa. El [roadmap](../../ROADMAP.md) fija el
+orden vigente. La implementación es nivel 2 por
 selección masiva de documentos fiscales, aislamiento y generación de archivos.
 
 ## Objetivo y decisiones aceptadas
@@ -211,8 +209,8 @@ exige generación bajo demanda y ausencia de archivo permanente en el VPS:
 
 No contradice `VISION.md`: es operación de comprobantes, un emisor por vez y
 artefactos bajo demanda. Conserva el orden relativo de las demás líneas y sus
-prioridades. La prioridad P3 mide conveniencia; Ahora 1 fija la ejecución
-adelantada solicitada por el usuario, sin declararlo incidente fiscal P0/P1.
+prioridades. El adelanto de este corte fue una decisión de ejecución y
+conservó la clasificación P3.
 
 ## Matriz de aceptación y verificación
 

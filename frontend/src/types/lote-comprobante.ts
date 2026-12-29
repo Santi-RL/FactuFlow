@@ -34,6 +34,7 @@ export interface LoteComprobanteGrupo {
 
 export interface LoteComprobanteGrupoDetalle extends LoteComprobanteGrupo {
   verificacion_propia?: boolean;
+  sin_enviar_en_operacion?: boolean;
   descripcion_facturada: string | null;
 }
 
@@ -249,7 +250,57 @@ export interface DuplicadosErrorDetail {
   confirmacion_duplicado_logico?: string;
 }
 
+export interface PlanRemanente {
+  lote_id: number;
+  operacion_id: number;
+  bloqueo: string | null;
+  mensaje_confirmacion_fecha_fiscal: string | null;
+  confirmacion_fecha_fiscal: string | null;
+  comprobantes: {
+    grupo_id: number;
+    referencia: string;
+    filas: number[];
+    punto_venta: number;
+    tipo_comprobante: number;
+    fecha_emision: string;
+    fecha_servicio_desde: string | null;
+    fecha_servicio_hasta: string | null;
+    fecha_vto_pago: string | null;
+    receptor: string;
+    concepto: number;
+    descripciones: string[];
+    moneda: string;
+    total: FiscalDecimal;
+  }[];
+  totales_por_moneda: Record<string, FiscalDecimal>;
+}
+
+export interface PlanReanudacion {
+  lote_id: number;
+  operacion_id: number;
+  punto_venta: number;
+  tipo_comprobante: number;
+  fecha_emision: string;
+  primer_numero_a_enviar: number | null;
+  ultimo_numero_a_enviar: number | null;
+  ultimo_numero_reservado: number;
+  sin_enviar: number;
+  huella: string;
+  mensaje_confirmacion: string;
+  requiere_verificacion: boolean;
+  comprobantes: {
+    numero: number;
+    receptor: string;
+    concepto: number;
+    descripciones: string[];
+    moneda: string;
+    total: FiscalDecimal;
+  }[];
+  totales_por_moneda: Record<string, FiscalDecimal>;
+}
+
 export interface VerificacionLote {
+  en_curso?: boolean;
   operacion_id: number;
   autorizados: number;
   pendientes: number;

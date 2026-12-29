@@ -52,15 +52,6 @@ FECHA_FISCAL_PRUEBA = date(2026, 8, 9)
 AHORA_FISCAL_PRUEBA = datetime(2026, 8, 9, 12, 0, 0)
 
 
-class _FechaFiscalPrueba(date):
-    """Fecha inyectable que conserva fija la ventana ARCA del módulo."""
-
-    @classmethod
-    def today(cls) -> date:
-        """Devuelve la fecha fiscal canónica de estos casos."""
-        return FECHA_FISCAL_PRUEBA
-
-
 @pytest.fixture(autouse=True)
 def _configurar_contexto_rece_productivo(monkeypatch: pytest.MonkeyPatch) -> None:
     """Fija ambiente y reloj RECE sin depender del entorno ni de la fecha real."""
@@ -83,8 +74,8 @@ def _configurar_contexto_rece_productivo(monkeypatch: pytest.MonkeyPatch) -> Non
 
     monkeypatch.setattr(settings, "arca_env", "produccion")
     monkeypatch.setattr(
-        "app.services.facturacion_service.date",
-        _FechaFiscalPrueba,
+        "app.arca.plazo_emision.hoy_argentino",
+        lambda: FECHA_FISCAL_PRUEBA,
     )
     monkeypatch.setattr(
         ElegibilidadReceService,
