@@ -586,7 +586,7 @@ class FacturacionService:
                     ambiente=contexto_rece.ambiente,
                     tipo_comprobante=primer_request.tipo_comprobante,
                 )
-                if actual != contexto_rece:
+                if not await elegibilidad.coincide_contexto(actual, contexto_rece):
                     raise ElegibilidadReceError(
                         "La acreditación RECE cambió después de confirmar el sublote."
                     )
@@ -626,9 +626,8 @@ class FacturacionService:
 
             await self.db.commit()
             wsfe_client = await self._obtener_cliente_wsfe(empresa, certificado)
-            await self._validar_punto_venta_habilitado(
-                wsfe_client,
-                punto_venta_numero,
+            await self._validar_punto_despacho(
+                wsfe_client, punto_venta_numero, contexto_rece
             )
             diagnostico = await self._obtener_diagnostico_numeracion(
                 primer_request.empresa_id,
@@ -666,7 +665,7 @@ class FacturacionService:
                         tipo_comprobante=primer_request.tipo_comprobante,
                         bloquear=True,
                     )
-                    if actual != contexto_rece:
+                    if not await elegibilidad.coincide_contexto(actual, contexto_rece):
                         raise ElegibilidadReceError(
                             "La acreditación RECE cambió antes de reservar el sublote."
                         )
@@ -1460,7 +1459,7 @@ class FacturacionService:
                     ambiente=contexto_rece.ambiente,
                     tipo_comprobante=request.tipo_comprobante,
                 )
-                if actual != contexto_rece:
+                if not await elegibilidad.coincide_contexto(actual, contexto_rece):
                     raise ElegibilidadReceError(
                         "La acreditación RECE cambió después de confirmar la emisión."
                     )
@@ -1504,7 +1503,9 @@ class FacturacionService:
             # 4. Autenticar contra ARCA y reconciliar numeración
             await self.db.commit()
             wsfe_client = await self._obtener_cliente_wsfe(empresa, certificado)
-            await self._validar_punto_venta_habilitado(wsfe_client, punto_venta_numero)
+            await self._validar_punto_despacho(
+                wsfe_client, punto_venta_numero, contexto_rece
+            )
             diagnostico = await self._obtener_diagnostico_numeracion(
                 request.empresa_id,
                 request.punto_venta_id,
@@ -1541,7 +1542,7 @@ class FacturacionService:
                         tipo_comprobante=request.tipo_comprobante,
                         bloquear=True,
                     )
-                    if actual != contexto_rece:
+                    if not await elegibilidad.coincide_contexto(actual, contexto_rece):
                         raise ElegibilidadReceError(
                             "La acreditación RECE cambió antes de reservar la emisión."
                         )
@@ -3852,6 +3853,22 @@ class FacturacionService:
             cuit=clean_cuit(empresa.cuit),
             servicio="wsfe",
         )
+
+    async def _validar_punto_despacho(self, cliente, numero, contexto):
+        if contexto.sistema_remanente is None:
+            return await self._validar_punto_venta_habilitado(cliente, numero)
+        from app.services.puntos_venta_arca_service import PuntosVentaArcaService
+
+        try:
+            sistema = PuntosVentaArcaService.sistema_habilitado_para_reserva(
+                await cliente.fe_param_get_ptos_venta(), numero
+            )
+            if sistema != contexto.sistema_remanente:
+                raise ElegibilidadReceError()
+        except (AttributeError, ElegibilidadReceError) as exc:
+            raise ValidationError(
+                "No se pudo confirmar la habilitación del punto de venta en ARCA."
+            ) from exc
 
     async def _validar_punto_venta_habilitado(
         self, wsfe_client: WSFEv1Client, punto_venta_numero: int

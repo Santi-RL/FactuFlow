@@ -520,8 +520,13 @@ Reabrir el lote y comparar las dos páginas con la selección completa.
 Distinguir en pantalla los pendientes de la página y los de todo el lote.
 
 Repetir con la misma revisión del punto y con una nueva consulta de ARCA
-que devuelve los mismos datos. En el primer caso, confirmar solo los 98,
-recargar y cotejar las 101 autorizaciones y sus vínculos. En el segundo,
-registrar si la vista ofrece una acción que luego se bloquea. Ante conflicto,
-comprobar que siguen las tres autorizaciones, sin otra solicitud, sin
-reintento en cola y sin cambios de fecha ni numeración.
+que devuelve los mismos datos. En ambos casos, confirmar solo los 98,
+recargar y cotejar las 101 autorizaciones y sus vínculos. La segunda página
+debe indicar un pendiente de los 98 y mostrar la fila como «Sin enviar».
+Verificar que el reintento general explica el alcance si también hay rechazos.
+
+Cambiar la fuente, intercalar una revisión negativa o simular una consulta
+fallida. Comprobar que se puede revisar sin confirmar y que siguen las tres
+autorizaciones, sin otra solicitud ni cambios de fecha o numeración. Repetir
+el cambio entre la vista y el envío. El servidor debe rechazar la selección
+y la pantalla retirar la confirmación anterior.

@@ -90,6 +90,7 @@ from app.services.lote_comprobantes_service import (
 from app.services.reconciliacion_lote_service import (
     MAX_POR_CONSULTA,
     POR_CONSULTA,
+    SIN_ENVIAR,
     ReconciliacionLoteService,
 )
 from app.services.lote_worker import ensure_lote_worker_running
@@ -307,6 +308,7 @@ async def _resolver_operacion_lote(
     payload: dict,
     lote_id: int,
     material_rece: dict,
+    sistemas_remanente: dict[int, str] | None = None,
 ) -> tuple[
     IdempotenciaFiscalService,
     OperacionIdempotente,
@@ -341,6 +343,7 @@ async def _resolver_operacion_lote(
             lote_id=lote_id,
             empresa_id=empresa_id,
             material_rece=material_rece,
+            sistemas_remanente=sistemas_remanente,
         ) as contextos_rece:
             if "operacion_remanente_id" in payload:
                 # Ya se bloquearon los grupos. La reserva de duplicados toma el
@@ -657,6 +660,7 @@ async def _resolver_contextos_rece_lote(
     empresa_id: int,
     material_rece: dict,
     operacion: OperacionIdempotente | None = None,
+    sistemas_remanente: dict[int, str] | None = None,
 ) -> list[ContextoElegibilidadRece]:
     """Resuelve contextos bajo locks durante toda la validación."""
     try:
@@ -675,6 +679,7 @@ async def _resolver_contextos_rece_lote(
             lote_id=lote_id,
             empresa_id=empresa_id,
             material_rece=material_rece,
+            sistemas_remanente=sistemas_remanente,
             operacion=operacion,
         ) as contextos:
             return contextos
@@ -725,6 +730,7 @@ async def _contextos_rece_lote_bloqueados(
     lote_id: int,
     empresa_id: int,
     material_rece: dict,
+    sistemas_remanente: dict[int, str] | None = None,
     operacion: OperacionIdempotente | None = None,
 ) -> AsyncIterator[list[ContextoElegibilidadRece]]:
     """Mantiene locks multipunto hasta que el caller termina su transacción."""
@@ -747,6 +753,7 @@ async def _contextos_rece_lote_bloqueados(
             tipo_comprobante_por_grupo=tipos,
             material_confirmado=grupos,
             bloquear=True,
+            sistemas_remanente=sistemas_remanente,
         )
         if operacion is not None:
             await elegibilidad.validar_operacion_para_continuar(
@@ -1744,9 +1751,21 @@ async def reintentar_fallidos_lote(
             raise HTTPException(
                 status_code=409, detail="La confirmación pertenece a otro operador."
             )
-        if origen is not None and operacion_replay is None:
+        sistemas_remanente = None
+        if origen is not None and (
+            operacion_replay is None
+            or operacion_replay.estado == "interrumpida_pre_arca"
+            or (
+                x_confirmacion_duplicado_logico
+                and IdempotenciaFiscalService.requiere_confirmacion_duplicado(
+                    operacion_replay.response_json or {}
+                )
+            )
+        ):
             try:
-                await ReconciliacionLoteService(db).exigir_remanente(
+                sistemas_remanente = await ReconciliacionLoteService(
+                    db
+                ).exigir_remanente(
                     lote_id,
                     empresa_activa_id,
                     current_user_id,
@@ -1835,6 +1854,7 @@ async def reintentar_fallidos_lote(
                 payload=payload_operacion,
                 lote_id=lote_id,
                 material_rece=material_rece,
+                sistemas_remanente=sistemas_remanente,
             )
         else:
             (
@@ -1855,6 +1875,7 @@ async def reintentar_fallidos_lote(
                 lote_id=lote_id,
                 empresa_id=empresa_activa_id,
                 material_rece=material_rece,
+                sistemas_remanente=sistemas_remanente,
                 operacion=operacion,
             )
             (
@@ -1880,6 +1901,7 @@ async def reintentar_fallidos_lote(
                         lote_id=lote_id,
                         empresa_id=empresa_activa_id,
                         material_rece=material_rece,
+                        sistemas_remanente=sistemas_remanente,
                         operacion=operacion,
                     )
                     operacion, tomada = await idempotencia.marcar_operacion_en_proceso(
@@ -1927,6 +1949,7 @@ async def reintentar_fallidos_lote(
                 lote_id=lote_id,
                 empresa_id=empresa_activa_id,
                 material_rece=material_rece,
+                sistemas_remanente=sistemas_remanente,
                 operacion=operacion,
             )
 
@@ -2453,11 +2476,32 @@ async def listar_grupos_lote(
 
     lote = await service.obtener_lote_resumen(lote_id, empresa_activa_id)
     propios = await service.grupos_con_verificacion_propia(lote, [g.id for g in grupos])
+    # Sólo presentación. La admisión reconstruye la historia de todos los intentos.
+    metadata = lote.metadata_json or {}
+    cierre = metadata.get("verificacion_final") or {}
+    seleccion = set()
+    if (
+        isinstance(cierre, dict)
+        and cierre.get("operacion_id")
+        and cierre["operacion_id"] == metadata.get("operacion_idempotente_id")
+        and cierre.get("pendientes") == 0
+        and cierre.get("sin_enviar")
+    ):
+        seleccion = set(
+            (metadata.get("pf19b_rece_material") or {}).get("grupo_ids") or []
+        )
     total_pages = (total + per_page - 1) // per_page if total else 0
     return LoteComprobanteGruposPageResponse(
         items=[
             _serialize_grupo_detalle(grupo).model_copy(
-                update={"verificacion_propia": grupo.id in propios}
+                update={
+                    "verificacion_propia": grupo.id in propios,
+                    "sin_enviar_en_operacion": (
+                        grupo.id in seleccion
+                        and grupo.estado == "fallido"
+                        and grupo.mensajes_json == [SIN_ENVIAR]
+                    ),
+                }
             )
             for grupo in grupos
         ],

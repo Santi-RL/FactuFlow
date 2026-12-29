@@ -34,6 +34,7 @@ export interface LoteComprobanteGrupo {
 
 export interface LoteComprobanteGrupoDetalle extends LoteComprobanteGrupo {
   verificacion_propia?: boolean;
+  sin_enviar_en_operacion?: boolean;
   descripcion_facturada: string | null;
 }
 

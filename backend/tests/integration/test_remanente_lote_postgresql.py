@@ -217,19 +217,7 @@ async def test_reapertura_verificacion_reserva_y_remanente(
             assert remanente.totales_por_moneda == {"PES": Decimal("118600.58")}
             token = remanente.confirmacion_fecha_fiscal
             assert token
-            if actualizar_punto:
-                # Limitación actual, no una regla de aceptación de nuevas revisiones.
-                with pytest.raises(HTTPException) as error:
-                    await encolar(db, params, ids[3:], token)
-                assert error.value.status_code == 409
-                assert (
-                    error.value.detail["categoria_error"]
-                    == "elegibilidad_rece_no_verificada"
-                )
-            else:
-                assert (
-                    await encolar(db, params, ids[3:], token)
-                ).lote.estado == "en_cola"
+            assert (await encolar(db, params, ids[3:], token)).lote.estado == "en_cola"
 
         await lote_worker.LoteWorker().procesar_pendientes()
         async with factory() as db:
@@ -237,30 +225,23 @@ async def test_reapertura_verificacion_reserva_y_remanente(
             evento = await db.scalar(
                 select(Evento).where(Evento.accion == "remanente_encolado")
             )
-            if actualizar_punto:
-                assert lote.estado == "autorizado_parcial" and evento is None
-                assert await db.scalar(select(func.count(Intento.id))) == 3
-            else:
-                assert lote.estado == "completado"
-                assert evento.metadata_json["grupo_ids"] == ids[3:]
-                assert evento.metadata_json["operacion_origen_id"] == params[3]
-                replay = await encolar(db, params, ids[3:], token)
-                assert replay.lote.estado == "completado"
+            assert lote.estado == "completado"
+            assert evento.metadata_json["grupo_ids"] == ids[3:]
+            assert evento.metadata_json["operacion_origen_id"] == params[3]
+            (punto,) = evento.metadata_json["puntos"]
+            assert (
+                punto["revision_original_id"] != punto["revision_comprobada_id"]
+            ) == actualizar_punto
+            replay = await encolar(db, params, ids[3:], token)
+            assert replay.lote.estado == "completado"
 
-            cantidad = 3 if actualizar_punto else 101
+            cantidad = 101
             assert envios == list(range(3, cantidad + 1))
             locales = {c.id: c for c in await db.scalars(select(Comprobante))}
             assert len(locales) == cantidad
+            assert await db.scalar(select(func.count(Intento.id))) == cantidad
             grupos = list(await db.scalars(select(Grupo).order_by(Grupo.orden)))
             for n, g in enumerate(grupos, 1):
-                if n > cantidad:
-                    assert (
-                        g.estado == "fallido"
-                        and g.cae is None
-                        and g.comprobante_id is None
-                        and g.numero_asignado is None
-                    )
-                    continue
                 c = locales[g.comprobante_id]
                 assert g.estado == "autorizado" and c.numero == g.numero_asignado == n
                 assert c.cae == g.cae == f"{n:014d}"

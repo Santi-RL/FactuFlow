@@ -75,9 +75,11 @@ Los cambios de fuente permanecen en revisión. La
 [revisión de los nunca enviados](pf-02-remanente.md) se puede abrir durante
 la verificación. Solo se habilita el envío tras el cierre, con los datos
 originales y una nueva confirmación fiscal de esa selección.
-Al reabrir, una [nueva comprobación equivalente del punto](pf-02-remanente.md#reapertura-y-comprobación-del-punto-de-venta)
-puede impedir encolar los nunca enviados después de ofrecer la confirmación.
-El tratamiento de las reservas se mantiene separado.
+Al reabrir, la [continuidad del punto de venta](pf-02-remanente.md#reapertura-y-comprobación-del-punto-de-venta)
+se acredita con el mismo criterio que para las reservas. La revisión
+comprueba la serie y el punto antes de ofrecer la confirmación. La pantalla
+separa los fallidos de los comprobantes sin enviar y distingue la página
+del conjunto del lote.
 El [plazo de emisión](pf-02-plazo-emision.md)
 se comprueba con el día argentino hasta el despacho de cada solicitud.
 La revisión, el detalle y el PDF comparten el

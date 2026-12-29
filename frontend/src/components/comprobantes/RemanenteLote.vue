@@ -89,6 +89,20 @@ watch(
   },
 );
 
+const bloqueo = ref<HTMLElement | null>(null);
+async function invalidar(motivo: string) {
+  if (!plan.value) return;
+  plan.value = {
+    ...plan.value,
+    bloqueo: motivo + " Cerrá la revisión y volvé a consultar el lote.",
+    confirmacion_fecha_fiscal: null,
+    mensaje_confirmacion_fecha_fiscal: null,
+  };
+  await nextTick();
+  bloqueo.value?.focus();
+}
+defineExpose({ invalidar });
+
 async function cerrar() {
   plan.value = null;
   emit("revisar", false);
@@ -185,6 +199,8 @@ async function cerrar() {
         Total sin enviar {{ formatearMoneda(importe, String(moneda)) }}
       </p>
       <p
+        ref="bloqueo"
+        tabindex="-1"
         class="my-3"
         role="status"
       >

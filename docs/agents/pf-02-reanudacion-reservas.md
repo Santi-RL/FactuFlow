@@ -19,8 +19,9 @@ CAE o el mero paso del tiempo nunca prueban que no hubo transmisión.
 ## Comprobaciones equivalentes del punto de venta
 
 Decisión del 28/12/2026. Mantener los controles comunes de elegibilidad,
-vigencia, preferencia local y contención. Solo en la reanudación, aceptar que
-cambie el identificador de revisión si desde la original hasta la vigente
+vigencia, preferencia local y contención. En la reanudación y en la
+[selección acreditada de los nunca enviados](pf-02-remanente.md#reapertura-y-comprobación-del-punto-de-venta),
+aceptar que cambie el identificador de revisión si desde la original hasta la vigente
 existe una serie consecutiva de verificaciones positivas de WSFE con la
 misma evidencia técnica, clasificador vigente, emisor, CUIT, ambiente, punto,
 número y revisión fiscal. Conservar el actor y el instante de cada observación.

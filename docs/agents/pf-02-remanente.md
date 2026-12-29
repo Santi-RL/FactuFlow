@@ -8,8 +8,9 @@ sigue determinando qué grupos quedaron sin enviar en una operación.
 
 La vista previa desde el lote original es de lectura. Recalcular la selección
 al abrirla y al terminar la verificación permite retomar desde otro navegador.
-No crear borradores desconectados, modificar el Excel, consultar ARCA,
-reservar números ni aceptar confirmaciones mientras haya incertidumbre.
+Mientras haya incertidumbre, la revisión es local. No crear borradores
+desconectados, modificar el Excel, consultar ARCA, reservar números ni
+aceptar confirmaciones en esa etapa.
 
 Comprobar el acceso al emisor, la operación propietaria, la selección, los
 grupos y filas, los intentos y guardas, la generación de duplicados y la
@@ -68,11 +69,29 @@ la reserva después de perder la respuesta y confirmar el remanente desde
 otra sesión. Cotejar número, destinatario, importe y CAE por grupo, además
 de la cantidad de autorizaciones y del vínculo entre ambas operaciones.
 
-Hay dos caminos que deben distinguirse. Con la misma revisión del punto,
-el reintento admite el material original. Si al abrir el lote se actualiza
-la comprobación de ARCA, incluso con datos equivalentes, la reserva puede
-continuar bajo su propio contrato. La vista del remanente todavía ofrece
-confirmar, pero el reintento exige el identificador de revisión original y
-responde con conflicto sin encolar. El ensayo documenta esta limitación.
-No autoriza a omitir controles, cambiar la evidencia original o trasladar
-automáticamente la decisión sobre reservas a una emisión nueva.
+Decisión de alcance. Aplicar a los nunca enviados del lote cerrado el
+[criterio de continuidad de las reservas](pf-02-reanudacion-reservas.md#comprobaciones-equivalentes-del-punto-de-venta).
+Preservar la referencia fiscal original de los grupos, la operación, los
+intentos y las guardas. Solo la confirmación separada del conjunto probado
+puede usar la equivalencia. Las rutas individuales, el reintento general,
+la carga inicial y los scripts conservan la identidad estricta.
+
+- Antes de ofrecer la confirmación y antes de aceptarla, comprobar localmente
+  la serie y la historia completa y consultar los puntos habilitados de ARCA
+  sin sincronizar. La consulta no solicita CAE. Si falta evidencia, cambió
+  la fuente, hay un salto o falla la consulta, mantener la revisión sin botón
+  de emisión. El control de duplicados conserva su aceptación independiente.
+- Antes de encolar, volver a comprobar bajo bloqueo el acceso, el cierre,
+  el material y la equivalencia. Registrar las referencias original y vigente,
+  los puntos comprobados y las dos operaciones en la misma transacción.
+  Una consulta remota nunca debe mantener estos bloqueos.
+- Al reanudar el worker, exigir la operación y selección acreditadas.
+  Revalidar la continuidad local, la consulta de ARCA previa a cada despacho
+  unitario o por bloque y el control final antes de marcar el inicio.
+  Mantener la protección de numeración e incertidumbre y la clave idempotente.
+  No migrar evidencia histórica ni aceptar una revisión por antigüedad.
+- Probar los dos recorridos del ensayo integral, cambio de fuente, salto,
+  revisión negativa intermedia, cambio posterior a la vista, punto no
+  disponible, caída de la consulta, controles al despachar, relectura y
+  concurrencia. En pantalla, probar las dos páginas, casos mixtos, bloqueo y
+  una nueva revisión tras un cambio de contexto.

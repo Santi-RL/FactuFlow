@@ -18,6 +18,12 @@ Reglas vigentes desde 2026-05-22:
 
 ## [Unreleased]
 
+- Al reabrir un lote, una actualización equivalente del punto de venta permite
+  continuar con los comprobantes nunca enviados. Si cambió la fuente o falta
+  evidencia, la revisión explica el impedimento antes de confirmar. El detalle
+  diferencia los comprobantes sin enviar de los fallidos y muestra el alcance
+  de cada acción por página y por lote.
+
 - Desde el lote original se pueden revisar los comprobantes nunca enviados
   mientras se verifica el resto. Al terminar la verificación, una confirmación
   separada permite solicitar solo esos comprobantes con sus datos originales.

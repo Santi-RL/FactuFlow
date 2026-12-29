@@ -3268,6 +3268,17 @@ class LoteComprobantesService:
         list[ContextoElegibilidadRece],
     ]:
         """Valida ownership y, si corresponde, publica el claim pre-ARCA."""
+        sistemas = None
+        if operacion_remanente_id is not None:
+            sistemas = {
+                c.punto_venta_id: c.sistema_remanente
+                for c in contextos_esperados or ()
+                if c.sistema_remanente
+            }
+            if not sistemas:
+                raise LoteComprobanteConflictoError(
+                    "Volvé a revisar el punto de venta antes de emitir."
+                )
         grupos_material = material_rece_confirmado.get("grupos")
         grupo_ids_declarados = material_rece_confirmado.get("grupo_ids")
         grupos_hash_declarado = material_rece_confirmado.get("grupos_hash")
@@ -3388,6 +3399,14 @@ class LoteComprobantesService:
                             bloquear=True,
                         )
                     )
+                    if sistemas is not None:
+                        contexto_actual = (
+                            await elegibilidad.comprobar_revision_remanente(
+                                contexto_actual,
+                                materiales_contexto[0]["elegibilidad_revision_id"],
+                                sistemas.get(punto_venta_id),
+                            )
+                        )
                     if any(
                         contexto_actual.punto_venta_numero != item["punto_venta_numero"]
                         or contexto_actual.elegibilidad_revision_id
@@ -3526,6 +3545,7 @@ class LoteComprobantesService:
                     grupo_ids=grupo_ids_material,
                     tipo_comprobante_por_grupo=tipos_por_grupo,
                     material_confirmado=grupos_material,
+                    sistemas_remanente=sistemas,
                     bloquear=True,
                 )
                 await elegibilidad.validar_operacion_para_continuar(
@@ -3643,14 +3663,32 @@ class LoteComprobantesService:
                                 operacion_remanente_id,
                                 grupo_ids_material,
                                 reserva_id=operacion_id,
+                                sistemas=sistemas,
                             )
                         except PermissionError as exc:
                             raise LoteComprobanteConflictoError(str(exc)) from exc
+                        puntos = []
+                        for c in contextos_actuales:
+                            vigente = await elegibilidad.exigir_contexto_actual(
+                                empresa_id=empresa_id,
+                                punto_venta_id=c.punto_venta_id,
+                                ambiente=c.ambiente,
+                                bloquear=True,
+                            )
+                            puntos.append(
+                                {
+                                    "punto_venta_id": c.punto_venta_id,
+                                    "sistema_arca": c.sistema_remanente,
+                                    "revision_original_id": c.elegibilidad_revision_id,
+                                    "revision_comprobada_id": vigente.elegibilidad_revision_id,
+                                }
+                            )
                         self._registrar_evento_lote(
                             lote_id,
                             "remanente_encolado",
                             operacion.usuario_id,
                             metadata_json={
+                                "puntos": puntos,
                                 "operacion_origen_id": operacion_remanente_id,
                                 "operacion_id": operacion_id,
                                 "grupo_ids": sorted(grupo_ids_material),
@@ -3700,6 +3738,10 @@ class LoteComprobantesService:
                             "reintento_background": True,
                         }
                     )
+                    if operacion_remanente_id is not None:
+                        metadata_nueva["remanente_operacion_id"] = operacion_id
+                    else:
+                        metadata_nueva.pop("remanente_operacion_id", None)
                     lote.metadata_json = metadata_nueva
                     lote.estado = "en_cola"
                     lote.procesamiento_async = True
@@ -4331,6 +4373,9 @@ class LoteComprobantesService:
                         if grupo.tipo_comprobante is not None
                     },
                     material_confirmado=list(material_confirmado.get("grupos") or []),
+                    sistemas_remanente=await elegibilidad.sistemas_remanente_encolado(
+                        operacion_id, lote_id, empresa_id
+                    ),
                     bloquear=True,
                 )
                 if contextos_esperados is not None and (

@@ -883,11 +883,17 @@ Sin worker, o al continuar por cursor, se mantiene la respuesta por página.
 Verificar nunca habilita una solicitud automática de CAE.
 
 El [plan de comprobantes nunca enviados](../agents/pf-02-remanente.md)
-se obtiene con `plan-remanente?operacion_id=…`. Es una lectura local de toda
-la selección original. Devuelve `comprobantes`, `totales_por_moneda` y,
-cuando corresponde, `bloqueo`. Mientras se verifica, o si venció la fecha,
-no devuelve una confirmación utilizable. El origen ajeno, una selección
-vacía o evidencia insuficiente impiden preparar la selección.
+se obtiene con `plan-remanente?operacion_id=…`. Devuelve `comprobantes`,
+`totales_por_moneda` y, cuando corresponde, `bloqueo`. Durante la verificación
+la revisión es local. Con cierre probado y fecha vigente, consulta los
+puntos en ARCA sin sincronizar ni solicitar CAE. Para ofrecer confirmación
+exige serie disponible y continuidad de la acreditación según el criterio
+de las reservas. Ante cambio de fuente, interrupción del historial o fallo
+de consulta devuelve el detalle sin confirmación. El origen ajeno, una
+selección vacía o evidencia insuficiente impiden preparar la selección.
+En la página de grupos, `sin_enviar_en_operacion` distingue el resultado
+del cierre vigente dentro del filtro `fallido`. Es informativo y por sí solo
+no demuestra la ausencia de envíos anteriores.
 
 Con cierre comprobado, presentar `mensaje_confirmacion_fecha_fiscal` y usar
 `POST /api/lotes-comprobantes/{lote_id}/reintentar-fallidos?background=true`

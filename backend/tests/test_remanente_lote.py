@@ -15,6 +15,13 @@ from app.arca.models import CAEResponse
 from app.models.lote_comprobante import LoteComprobanteEvento as Evento
 from app.models.lote_comprobante import LoteComprobanteGrupo as Grupo
 from app.models.usuario import Usuario
+from app.models.elegibilidad_rece import PuntoVentaElegibilidadReceRevision as Revision
+from app.models.punto_venta import PuntoVenta
+from app.services.elegibilidad_rece_service import (
+    CLASIFICADOR_WSFE_VERSION,
+    ElegibilidadReceService,
+    ElegibilidadReceError,
+)
 from app.schemas.lote_comprobante import LoteGrupoIdsRequest
 from app.services.lote_comprobantes_service import LoteComprobanteConflictoError
 from app.services.puntos_venta_arca_service import PuntosVentaArcaService
@@ -95,7 +102,17 @@ async def test_confirmar_solo_el_remanente_y_releer(db_session, monkeypatch):
     plan = await servicio.preparar_remanente(*params)
     token = plan.confirmacion_fecha_fiscal
     assert token and plan.mensaje_confirmacion_fecha_fiscal and not plan.bloqueo
+    pagina = await api.listar_grupos_lote(
+        params[0],
+        page=1,
+        per_page=100,
+        estado=None,
+        db=db_session,
+        current_user=SimpleNamespace(id=params[2]),
+        empresa_activa_id=params[1],
+    )
     solo_d = [ids[3]]
+    assert [g.id for g in pagina.items if g.sin_enviar_en_operacion] == solo_d
     respuesta = await encolar(db_session, params, solo_d, token)
     assert respuesta.lote.estado == "en_cola"
     replay = await encolar(db_session, params, solo_d, token)
@@ -137,6 +154,122 @@ async def test_confirmar_solo_el_remanente_y_releer(db_session, monkeypatch):
         await encolar(db_session, params, solo_d, token, origen=params[3] + 1)
     assert error.value.status_code == 409
     assert wsfe.consultas == [2, 3]
+
+
+@pytest.mark.parametrize(
+    "caso",
+    [
+        "fuente",
+        "salto",
+        "intermedia",
+        "clasificador",
+        "fiscal",
+        "cuit",
+        "sistema",
+        "numero",
+        "sin_punto",
+        "consulta",
+        "bloqueado",
+        "ambigua",
+    ],
+)
+async def test_sin_continuidad_no_se_ofrece_ni_se_acepta_confirmacion(
+    db_session, monkeypatch, caso
+):
+    wsfe, params, ids, servicio = await cerrar(db_session, monkeypatch)
+    punto = await db_session.scalar(select(PuntoVenta))
+    punto.sistema = "Factura Electrónica - RECE - Web Services"
+    if caso != "fuente":
+        original = await db_session.scalar(select(Revision))
+        original.fuente = "sincronizacion_wsfe"
+        original.evidencia_tipo = "wsfe_param_get_ptos_venta_v1"
+        original.evidencia_sha256 = None
+        original.documento_emitido_en = None
+        original.vigente_hasta = None
+        original.clasificador_version = CLASIFICADOR_WSFE_VERSION
+    await db_session.commit()
+    previo = await servicio.preparar_remanente(*params)
+    assert previo.confirmacion_fecha_fiscal
+    for paso in (1, 2):
+        await ElegibilidadReceService(db_session).aplicar_snapshot_wsfe_atomico(
+            [(punto, {}, not (paso == 1 and caso == "intermedia"), True)],
+            empresa_id=params[1],
+            empresa_cuit=wsfe.cuit,
+            ambiente="produccion",
+            actor_usuario_id=params[2],
+        )
+    intermedia = await db_session.scalar(select(Revision).where(Revision.revision == 2))
+    if caso == "salto":
+        await db_session.delete(intermedia)
+    if caso == "clasificador":
+        intermedia.clasificador_version = "anterior"
+    if caso == "cuit":
+        intermedia.empresa_cuit_snapshot = "0" * 11
+    if caso == "fiscal":
+        intermedia.punto_revision_fiscal = 2
+    if caso == "numero":
+        intermedia.punto_venta_numero_snapshot = 6
+    if caso == "sistema":
+        punto.sistema = "Otra modalidad"
+    await db_session.commit()
+    puntos = await wsfe.fe_param_get_ptos_venta()
+    if caso in {"sin_punto", "consulta", "bloqueado", "ambigua"}:
+        if caso == "bloqueado":
+            puntos[0].bloqueado = "S"
+        lista = AsyncMock(
+            return_value=(
+                [] if caso == "sin_punto" else puntos * (2 if caso == "ambigua" else 1)
+            )
+        )
+        if caso == "consulta":
+            lista.side_effect = TimeoutError()
+        monkeypatch.setattr(wsfe, "fe_param_get_ptos_venta", lista)
+    plan = await servicio.preparar_remanente(*params)
+    assert plan.bloqueo and not plan.confirmacion_fecha_fiscal
+    assert not plan.mensaje_confirmacion_fecha_fiscal
+    assert plan.comprobantes == previo.comprobantes
+    with pytest.raises(HTTPException) as error:
+        await encolar(db_session, params, ids[3:], previo.confirmacion_fecha_fiscal)
+    assert error.value.status_code == 409
+    assert (await db_session.get(Grupo, ids[3])).estado == "fallido"
+    assert len(wsfe.enviados) == 3
+
+
+async def test_worker_vuelve_a_consultar_el_punto_antes_de_numerar(
+    db_session, monkeypatch
+):
+    wsfe, params, ids, servicio = await cerrar(db_session, monkeypatch)
+    plan = await servicio.preparar_remanente(*params)
+    await encolar(db_session, params, ids[3:], plan.confirmacion_fecha_fiscal)
+    puntos = await wsfe.fe_param_get_ptos_venta()
+    puntos[0].emision_tipo = "Otro sistema"
+    consulta = AsyncMock(return_value=puntos)
+    monkeypatch.setattr(wsfe, "fe_param_get_ptos_venta", consulta)
+    enviar = AsyncMock(side_effect=AssertionError("No debe enviarse"))
+    monkeypatch.setattr(wsfe, "fe_cae_solicitar", enviar, raising=False)
+    monkeypatch.setattr(wsfe, "fe_cae_solicitar_lote", enviar)
+    await servicio.lotes.procesar_lote(*params[:2], reanudar=True)
+    consulta.assert_awaited()
+    enviar.assert_not_awaited()
+    grupo = await db_session.get(Grupo, ids[3])
+    assert grupo.numero_asignado is None and grupo.cae is None
+    assert len(wsfe.enviados) == 3
+
+
+async def test_sin_evento_no_se_admite_la_excepcion(db_session, monkeypatch):
+    _, params, ids, servicio = await cerrar(db_session, monkeypatch)
+    plan = await servicio.preparar_remanente(*params)
+    await encolar(db_session, params, ids[3:], plan.confirmacion_fecha_fiscal)
+    evento = await db_session.scalar(
+        select(Evento).where(Evento.accion == "remanente_encolado")
+    )
+    op = evento.metadata_json["operacion_id"]
+    await db_session.delete(evento)
+    await db_session.commit()
+    with pytest.raises(ElegibilidadReceError):
+        await ElegibilidadReceService(db_session).sistemas_remanente_encolado(
+            op, *params[:2]
+        )
 
 
 async def test_excluye_rechazo_anterior_aunque_ahora_figure_sin_enviar(

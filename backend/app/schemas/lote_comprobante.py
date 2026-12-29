@@ -53,6 +53,7 @@ class LoteComprobanteGrupoDetalleResponse(LoteComprobanteGrupoResponse):
     """Representa un comprobante agrupado con datos derivados para la UI."""
 
     verificacion_propia: bool = False
+    sin_enviar_en_operacion: bool = False
     descripcion_facturada: Optional[str] = None
 
 

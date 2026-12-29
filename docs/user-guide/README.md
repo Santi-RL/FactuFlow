@@ -642,13 +642,18 @@ excepcionales con la revisión normal del lote:
   selección. **Cerrar revisión** no emite nada. Podés volver al mismo lote.
   Cuando termine la verificación, revisá el total y el punto de venta.
   **Confirmar y emitir solo esta selección** pide la emisión en segundo plano
-  con los datos originales. Si la fecha venció, esta opción queda bloqueada.
-  Consultá el resultado del lote para saber cuáles se emitieron.
+  con los datos originales. Si la fecha venció, hay otra emisión pendiente
+  en la misma serie o no se pudo verificar el punto de venta, la revisión
+  muestra el motivo. Consultá el resultado del lote para saber cuáles se emitieron.
 - **Reintentar fallidos** abarca todos los comprobantes fallidos habilitados
-  del lote, incluso los de otras páginas. Si querés reintentar solo algunos,
-  cancelá antes de confirmar. El procesamiento continúa en segundo plano.
+  del lote, incluso los de otras páginas. Si quedaron comprobantes sin enviar,
+  la opción **Reintentar todo el conjunto** también los incluye. Para emitir
+  únicamente los que nunca llegaron a ARCA, elegí **Revisar comprobantes sin enviar**.
+  El total del lote puede ser mayor que la cantidad de pendientes de la página.
+  Si la selección no coincide con lo que necesitás, cancelá antes de confirmar.
+  El procesamiento continúa en segundo plano.
   La pantalla muestra la fecha fiscal y el punto de venta. Si esos
-  datos no son correctos, cancela y revisa el lote. No se habilita para lotes en
+  datos no son correctos, cancelá y revisá el lote. No se habilita para lotes en
   `Requiere reconciliación`. Si ARCA registra actividad externa legítima,
   FactuFlow usa el siguiente número global y vuelve a verificarlo antes del
   CAE. Un cambio, error o intento propio incierto detiene la selección sin tocar

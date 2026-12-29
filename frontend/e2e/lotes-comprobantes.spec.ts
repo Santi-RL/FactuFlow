@@ -188,6 +188,12 @@ test.describe("Emisión masiva", () => {
           grupo_ids: [405, 901],
           operacion_remanente_id: 71,
         });
+        if (ancho === 390) {
+          return route.fulfill({
+            status: 409,
+            json: { detail: "Cambió la habilitación del punto de venta." },
+          });
+        }
         lote.estado = "en_cola";
         await route.fulfill({ json: { lote, mensaje: "En cola." } });
       });
@@ -218,8 +224,10 @@ test.describe("Emisión masiva", () => {
       await abrir.click();
       await panel.getByRole("button", { name: "Verificar estado" }).click();
       await expect(confirmar).toBeVisible();
+      await expect(panel).toContainText("3 pendientes en el lote");
+      await expect(panel).toContainText("2 sin enviar y 1 fallido");
       await expect(
-        panel.getByRole("button", { name: "Reintentar fallidos" }),
+        panel.getByRole("button", { name: "Reintentar todo el conjunto" }),
       ).toBeDisabled();
       expect(
         await revision.evaluate((el) => el.scrollWidth <= el.clientWidth),
@@ -232,6 +240,10 @@ test.describe("Emisión masiva", () => {
       });
       expect(envios).toBe(0);
       if (ancho === 390) {
+        await confirmar.click();
+        await expect(revision).toContainText("Cambió la habilitación");
+        await expect(confirmar).toHaveCount(0);
+        await expect(revision.getByRole("status")).toBeFocused();
         await cerrar.click();
         vencido = true;
         await abrir.click();
@@ -239,7 +251,7 @@ test.describe("Emisión masiva", () => {
         await expect(confirmar).toHaveCount(0);
         await page.getByLabel(/emisor activo/i).selectOption("2");
         await expect(revision).toHaveCount(0);
-        expect(envios).toBe(0);
+        expect(envios).toBe(1);
       } else {
         await confirmar.dblclick();
         await expect(revision).toHaveCount(0);
