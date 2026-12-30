@@ -18,6 +18,10 @@ Reglas vigentes desde 2026-05-22:
 
 ## [Unreleased]
 
+- El control de duplicados en lotes consulta los antecedentes individuales en
+  conjunto para reducir las esperas en la base de datos. Cada verificación
+  previa al envío vuelve a consultar la selección original completa.
+
 - Al reabrir un lote, una actualización equivalente del punto de venta permite
   continuar con los comprobantes nunca enviados. Si cambió la fuente o falta
   evidencia, la revisión explica el impedimento antes de confirmar. El detalle

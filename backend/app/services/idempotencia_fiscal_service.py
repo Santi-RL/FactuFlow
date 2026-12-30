@@ -6,11 +6,11 @@ import hashlib
 import json
 from datetime import date, datetime, timezone
 from decimal import Decimal
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from fastapi.encoders import jsonable_encoder
 from pydantic import ValidationError as PydanticValidationError
-from sqlalchemy import exists, inspect as sa_inspect, null, select, update
+from sqlalchemy import exists, inspect as sa_inspect, null, select, tuple_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.exc import TimeoutError as SQLAlchemyTimeoutError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -32,6 +32,21 @@ from app.schemas.comprobante import EmitirComprobanteRequest, EmitirComprobanteR
 
 if TYPE_CHECKING:
     from app.services.elegibilidad_rece_service import ContextoElegibilidadRece
+
+
+# Dejar margen para los filtros fijos de emisor y estado en ambos motores.
+PARAMETROS_INDIVIDUALES_LOTE = 900
+
+
+class FiltroIndividualLote(NamedTuple):
+    punto_venta_id: int
+    tipo_comprobante: int
+    fecha_emision: date
+    total: Decimal
+    documento: str
+
+
+FirmaIndividualLote = tuple[FiltroIndividualLote, str]
 
 
 class CreacionOperacionAmbiguaError(Exception):
@@ -1192,47 +1207,56 @@ class IdempotenciaFiscalService:
     async def buscar_duplicados_logicos_lote(
         self,
         *,
-        request: EmitirComprobanteRequest,
-        punto_venta: PuntoVenta,
-        total: Decimal,
-    ) -> list[Comprobante]:
-        """Devuelve todos los matches del predicado vigente para control de lotes."""
-        receptor_doc = clean_cuit(request.numero_documento)
-        result = await self.db.execute(
-            select(Comprobante)
-            .options(
-                selectinload(Comprobante.items),
-                selectinload(Comprobante.punto_venta),
-            )
-            .where(
-                Comprobante.empresa_id == request.empresa_id,
-                Comprobante.punto_venta_id == punto_venta.id,
-                Comprobante.tipo_comprobante == request.tipo_comprobante,
-                Comprobante.fecha_emision == request.fecha_emision,
-                Comprobante.total == total,
-                Comprobante.receptor_numero_documento == receptor_doc,
-                Comprobante.estado == "autorizado",
-            )
-            .order_by(Comprobante.id)
+        empresa_id: int,
+        firmas: set[FirmaIndividualLote],
+    ) -> dict[FirmaIndividualLote, list[Comprobante]]:
+        """Agrupa el predicado individual sin reutilizar evidencia entre controles."""
+        matches: dict[FirmaIndividualLote, list[Comprobante]] = {
+            firma: [] for firma in firmas
+        }
+        filtros = sorted({filtro for filtro, _ in firmas})
+        columnas = (
+            Comprobante.punto_venta_id,
+            Comprobante.tipo_comprobante,
+            Comprobante.fecha_emision,
+            Comprobante.total,
+            Comprobante.receptor_numero_documento,
         )
-        huella_request = self.calcular_huella_logica(
-            request=request,
-            punto_venta_numero=punto_venta.numero,
-            total=total,
-        )
-        comprobantes = list(result.scalars().all())
-        huellas_intentos = await self._huellas_autorizadas_por_comprobante(
-            [comprobante.id for comprobante in comprobantes]
-        )
-        matches = []
-        for comprobante in comprobantes:
-            huella_comprobante = huellas_intentos.get(comprobante.id)
-            if huella_comprobante is None:
-                huella_comprobante = self.calcular_huella_logica_comprobante(
-                    comprobante
+        por_consulta = PARAMETROS_INDIVIDUALES_LOTE // len(columnas)
+        for inicio in range(0, len(filtros), por_consulta):
+            bloque = filtros[inicio : inicio + por_consulta]
+            # Proyectar la clave leída por SQL, incluso si la sesión ya conoce el objeto.
+            filas = await self.db.stream(
+                select(Comprobante, *columnas)
+                .options(
+                    selectinload(Comprobante.items),
+                    selectinload(Comprobante.punto_venta),
                 )
-            if huella_comprobante == huella_request:
-                matches.append(comprobante)
+                .where(
+                    Comprobante.empresa_id == empresa_id,
+                    Comprobante.estado == "autorizado",
+                    tuple_(*columnas).in_(bloque),
+                )
+                .order_by(Comprobante.id)
+                .execution_options(yield_per=PARAMETROS_INDIVIDUALES_LOTE)
+            )
+            # Una clave puede tener más antecedentes que el límite de parámetros.
+            try:
+                async for candidatos in filas.partitions(PARAMETROS_INDIVIDUALES_LOTE):
+                    huellas = await self._huellas_autorizadas_por_comprobante(
+                        [row[0].id for row in candidatos]
+                    )
+                    for comprobante, *valores in candidatos:
+                        huella = huellas.get(comprobante.id)
+                        if huella is None:
+                            huella = self.calcular_huella_logica_comprobante(
+                                comprobante
+                            )
+                        firma = (FiltroIndividualLote(*valores), huella)
+                        if firma in matches:
+                            matches[firma].append(comprobante)
+            finally:
+                await filas.close()
         return matches
 
     async def _huellas_autorizadas_por_comprobante(

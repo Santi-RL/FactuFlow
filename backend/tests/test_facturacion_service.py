@@ -424,8 +424,9 @@ async def test_segundo_preflight_nuevo_duplicado_bloquea_unitario_y_batch(
     duplicado_nuevo_id = int(duplicado_nuevo.id)
     await db_session.commit()
 
-    async def encontrar_nuevo(self, *_args, **_kwargs):
-        return [await self.db.get(Comprobante, duplicado_nuevo_id)]
+    async def encontrar_nuevo(self, *, firmas, **_kwargs):
+        nuevo = await self.db.get(Comprobante, duplicado_nuevo_id)
+        return {firma: [nuevo] for firma in firmas}
 
     tickets = 0
 

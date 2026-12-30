@@ -2687,8 +2687,8 @@ async def test_lote_anonimo_uno_contra_cien_no_es_igualdad_completa(
     assert individual is not None
     matches = [linked]
 
-    async def buscar_matches(*_args, **_kwargs):
-        return list(matches)
+    async def buscar_matches(*_args, firmas, **_kwargs):
+        return {firma: list(matches) for firma in firmas}
 
     monkeypatch.setattr(
         IdempotenciaFiscalService,
@@ -2719,6 +2719,31 @@ async def test_lote_anonimo_uno_contra_cien_no_es_igualdad_completa(
         for antecedente in control["antecedentes_resumen"]
         if antecedente["origen"] == "comprobante_individual"
     } == {f"comprobante-{individual_comprobante_id}"}
+
+    # Los cien grupos comparten ahora una firma. El antecedente del lote se
+    # descarta una vez y el individual sigue alcanzando a cada grupo.
+    class Vinculado:
+        lecturas = 0
+
+        @property
+        def id(self):
+            self.lecturas += 1
+            return linked_comprobante_id
+
+    vinculado = Vinculado()
+    matches[:] = [vinculado, individual]
+    for grupo in grupos_previos:
+        grupo.payload_json = testigo_grupo.payload_json
+    servicio = DuplicadosLotesService(db_session)
+    control = servicio._base_control(grupos_previos, lote_id=previo_id)
+    await servicio._agregar_individuales_legacy(
+        control, grupos_previos, empresa_id=int(inspect(test_empresa).identity[0])
+    )
+    assert set(control["_afectados_importes"]) == {g.id for g in grupos_previos}
+    assert {a["comprobante_ref"] for a in control["antecedentes_resumen"]} == {
+        f"comprobante-{individual_comprobante_id}"
+    }
+    assert vinculado.lecturas <= 2  # Reunir los IDs y filtrar la firma.
 
 
 @pytest.mark.asyncio
@@ -2890,6 +2915,7 @@ async def test_detalle_parcial_no_retiene_expansion_en_resumen_ni_pagina_profund
     maximo_heap = 0
     cursores = []
     opciones_stream = []
+    opciones_individuales = []
     binds_por_consulta = []
     activos = 0
     maximo_activos = 0
@@ -2908,6 +2934,10 @@ async def test_detalle_parcial_no_retiene_expansion_en_resumen_ni_pagina_profund
 
         def mappings(self):
             return self.cursor.mappings()
+
+        def partitions(self, size):
+            assert size <= duplicados_lotes_module.READ_PARAMETER_BUFFER
+            return self.cursor.partitions(size)
 
         async def close(self):
             nonlocal activos
@@ -2933,7 +2963,11 @@ async def test_detalle_parcial_no_retiene_expansion_en_resumen_ni_pagina_profund
         return result
 
     async def observar_stream(statement, *args, **kwargs):
-        opciones_stream.append(statement.get_execution_options())
+        # El mismo resumen abre primero el cursor de antecedentes individuales.
+        if statement.column_descriptions[0].get("entity") is Comprobante:
+            opciones_individuales.append(statement.get_execution_options())
+        else:
+            opciones_stream.append(statement.get_execution_options())
         compiled = statement.compile(dialect=db_session.bind.sync_engine.dialect)
         binds_por_consulta.append(
             len(compiled.positiontup)
@@ -2967,7 +3001,12 @@ async def test_detalle_parcial_no_retiene_expansion_en_resumen_ni_pagina_profund
         for _ in service._consultas_bloque_vivo(block)
     )
     assert particiones > len(resumen["_bloques"])
-    assert len(cursores) > particiones
+    assert len(opciones_stream) > particiones
+    assert opciones_individuales
+    assert all(
+        0 < option["yield_per"] <= duplicados_lotes_module.READ_PARAMETER_BUFFER
+        for option in opciones_individuales
+    )
     assert maximo_activos == 1
     assert activos == 0
     assert maximo_heap <= service._live_member_buffer()
@@ -4511,10 +4550,74 @@ async def test_importe_afectado_suma_union_actual_con_testigo_autorizado(
 
 
 @pytest.mark.asyncio
+async def test_individuales_legacy_misma_clave_distinto_item_y_emisor(
+    client,
+    auth_headers,
+    db_session,
+    test_empresa,
+    test_punto_venta,
+    test_certificado,
+):
+    lote_id = await _validar_multi_para_duplicados(
+        client, auth_headers, test_empresa.cuit, nombre="firmas.xlsx", cantidad=2
+    )
+    grupos = list(
+        await db_session.scalars(
+            select(LoteComprobanteGrupo)
+            .where(LoteComprobanteGrupo.lote_id == lote_id)
+            .order_by(LoteComprobanteGrupo.orden)
+        )
+    )
+    primero, segundo = grupos
+    empresa_id = int(test_empresa.id)
+    segundo.payload_json = {**segundo.payload_json, "numero_documento": "30.000.001"}
+    request = EmitirComprobanteRequest.model_validate(segundo.payload_json)
+    comprobante_id = await _persistir_comprobante_autorizado(
+        db_session,
+        test_empresa,
+        test_punto_venta,
+        tipo_comprobante=6,
+        numero=701,
+        fecha_emision=request.fecha_emision,
+        cae=CAE_TEST_NO_REAL,
+        cae_vencimiento=date(2026, 8, 19),
+        total=segundo.total_estimado,
+    )
+    comprobante = await db_session.get(Comprobante, comprobante_id)
+    comprobante.receptor_numero_documento = "30000001"
+    comprobante.receptor_tipo_documento = request.tipo_documento
+    db_session.add(
+        ComprobanteItem(
+            comprobante_id=comprobante_id,
+            **request.items[0].model_dump(),
+            subtotal=Decimal("1000.00"),
+        )
+    )
+    await db_session.flush()
+    servicio = DuplicadosLotesService(db_session)
+    control = servicio._base_control(grupos, lote_id=lote_id)
+    await servicio._agregar_individuales_legacy(control, grupos, empresa_id=empresa_id)
+    assert set(control["_afectados_importes"]) == {segundo.id}
+    for grupo in grupos:
+        individual = await IdempotenciaFiscalService(
+            db_session
+        ).buscar_duplicado_logico(
+            request=EmitirComprobanteRequest.model_validate(grupo.payload_json),
+            punto_venta=test_punto_venta,
+            total=grupo.total_estimado,
+        )
+        assert (individual is not None) == (grupo.id == segundo.id)
+    primero.payload_json = {**primero.payload_json, "empresa_id": empresa_id + 1}
+    with pytest.raises(DuplicadosLoteError, match="emisor"):
+        await servicio._agregar_individuales_legacy(
+            control, grupos, empresa_id=empresa_id
+        )
+
+
+@pytest.mark.asyncio
 async def test_segundo_preflight_v2_distingue_testigos_propios_y_nuevos(
     client: AsyncClient,
     auth_headers: dict,
-    monkeypatch: pytest.MonkeyPatch,
     db_session: AsyncSession,
     test_empresa,
     test_punto_venta,
@@ -4543,6 +4646,12 @@ async def test_segundo_preflight_v2_distingue_testigos_propios_y_nuevos(
     )
     assert grupo_previo is not None
     assert grupo_propio is not None
+    request = EmitirComprobanteRequest.model_validate(grupo_propio.payload_json)
+    huella = IdempotenciaFiscalService.calcular_huella_logica(
+        request=request,
+        punto_venta_numero=test_punto_venta.numero,
+        total=grupo_propio.total_estimado,
+    )
 
     def comprobante(numero: int) -> Comprobante:
         return Comprobante(
@@ -4572,7 +4681,12 @@ async def test_segundo_preflight_v2_distingue_testigos_propios_y_nuevos(
     propio = comprobante(902)
     individual_presentado = comprobante(903)
     nuevo = comprobante(904)
-    db_session.add_all([previo, propio, individual_presentado, nuevo])
+    for individual in (individual_presentado, nuevo):
+        individual.items = [
+            ComprobanteItem(**item.model_dump(), subtotal=Decimal("1000.00"))
+            for item in request.items
+        ]
+    db_session.add_all([previo, propio, individual_presentado])
     await db_session.flush()
     operacion = OperacionIdempotente(
         empresa_id=test_empresa.id,
@@ -4605,7 +4719,7 @@ async def test_segundo_preflight_v2_distingue_testigos_propios_y_nuevos(
             receptor_numero_documento="30000001",
             receptor_razon_social="Persona Sintética",
             payload_hash=f"{comp.numero:064d}"[-64:],
-            huella_logica=f"{comp.numero + 1:064d}"[-64:],
+            huella_logica=huella,
             estado="autorizado",
             cae=comp.cae,
             cae_vencimiento=comp.cae_vencimiento,
@@ -4618,33 +4732,8 @@ async def test_segundo_preflight_v2_distingue_testigos_propios_y_nuevos(
     empresa_id = int(test_empresa.id)
     operacion_id = int(operacion.id)
     grupo_propio_id = int(grupo_propio.id)
-    comprobante_ids = [
-        int(previo.id),
-        int(propio.id),
-        int(individual_presentado.id),
-        int(nuevo.id),
-    ]
+    individual_id = int(individual_presentado.id)
     await db_session.commit()
-    comprobantes = [
-        await db_session.get(Comprobante, comprobante_id)
-        for comprobante_id in comprobante_ids
-    ]
-    assert all(comprobante is not None for comprobante in comprobantes)
-    previo, propio, individual_presentado, nuevo = comprobantes
-    grupo_propio = await db_session.get(LoteComprobanteGrupo, grupo_propio_id)
-    operacion = await db_session.get(OperacionIdempotente, operacion_id)
-    assert grupo_propio is not None
-    assert operacion is not None
-    matches = [previo, propio, individual_presentado]
-
-    async def buscar_matches(*_args, **_kwargs):
-        return list(matches)
-
-    monkeypatch.setattr(
-        IdempotenciaFiscalService,
-        "buscar_duplicados_logicos_lote",
-        buscar_matches,
-    )
     service = DuplicadosLotesService(db_session)
     baseline, acceptance_id, accepted = await service.evaluar_y_reservar(
         operacion_id=operacion_id,
@@ -4659,6 +4748,11 @@ async def test_segundo_preflight_v2_distingue_testigos_propios_y_nuevos(
     )
     assert acceptance_id is not None
     assert accepted is False
+    assert [
+        entrada["comprobante_ref"]
+        for entrada in baseline["antecedentes_resumen"]
+        if entrada["origen"] == "comprobante_individual"
+    ] == [f"comprobante-{individual_id}"]
     baseline, same_acceptance_id, accepted = await service.evaluar_y_reservar(
         operacion_id=operacion_id,
         lote_id=actual_id,
@@ -4674,16 +4768,17 @@ async def test_segundo_preflight_v2_distingue_testigos_propios_y_nuevos(
     assert accepted is True
 
     vigente = await service.revalidar_operacion_lote(
-        operacion_id=operacion.id,
+        operacion_id=operacion_id,
         lote_id=actual_id,
         empresa_id=empresa_id,
     )
     assert vigente["evidencia_id"] == baseline["evidencia_id"]
 
-    matches.append(nuevo)
+    db_session.add(nuevo)
+    await db_session.commit()
     with pytest.raises(DuplicadosLotePreflightCambioError):
         await service.revalidar_operacion_lote(
-            operacion_id=operacion.id,
+            operacion_id=operacion_id,
             lote_id=actual_id,
             empresa_id=empresa_id,
         )
