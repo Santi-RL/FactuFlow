@@ -14,6 +14,7 @@ autoriza producción.
 
 ## Índice
 
+- [v0.3.20](v0.3.20-candidate.md) reúne la recuperación de comprobantes sin enviar, el control de plazo al emitir y las mejoras de concurrencia y duplicados.
 - [v0.3.19](v0.3.19-candidate.md) reúne la validación y la recuperación de lotes, la presentación del resultado y las mejoras de PDF.
 - [v0.3.18](v0.3.18-candidate.md) incorpora fechas y números argentinos en formularios, reportes, PDF y ejemplos de plantillas.
 - [v0.3.17](v0.3.17-candidate.md) incorpora el precio unitario legible en la revisión, el detalle y el PDF.
