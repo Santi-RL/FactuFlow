@@ -49,6 +49,33 @@ el conjunto. El cambio de fecha y la edición de filas quedan separados.
    certificados, tareas interrumpidas, scripts ni recuperación. Conservar las
    guardas y la conciliación ante solicitud incierta o CAE sin persistir.
 
+### Confirmación simultánea del remanente
+
+El riesgo es dejar grupos con reserva de duplicados sin que el worker
+reciba el lote. La API de reintento en segundo plano con origen explícito
+conserva el replay, la clave, el actor y la confirmación de fecha y punto.
+Las consultas remotas terminan antes de tomar los bloqueos. Para publicar
+la selección se toman los bloqueos locales por punto, la coordinación de
+duplicados por emisor y ambiente y los bloqueos fiscales del reintento en
+su orden habitual. En la misma transacción se vuelve a acreditar el
+propietario, se evalúan las coincidencias y se persisten la reserva,
+el vínculo, los grupos y la respuesta de la cola. Una advertencia que
+requiere aceptación conserva su evidencia sin encolar ni reservar.
+
+Un conflicto previo a la cola revierte la selección y permite revisar el
+lote. Si el commit de la cola ya ocurrió, prevalecen el propietario y la
+respuesta persistidos. No liberar reservas de otra operación, intentos ni
+numeración ante errores ambiguos. El worker mantiene el segundo control
+de duplicados y las protecciones de fecha, numeración y autorización.
+El reintento general, la recuperación de un tramo reservado y los caminos
+individuales no usan esta transición. No se modifican datos históricos.
+
+Probar con dos sesiones PostgreSQL, dos usuarios y claves distintas que
+lleguen juntos tras la confirmación fiscal. Debe ganar una sola operación.
+Forzar también un error antes del commit, verificar que no persista una
+reserva suelta y volver a confirmar. Cubrir replay, otra selección, pérdida
+de acceso, vencimiento, cambio de evidencia y conciliación tras un corte.
+
 ## Pruebas
 
 Con dobles sin red, cubrir A autorizado, B recuperado, C incierto y D nunca

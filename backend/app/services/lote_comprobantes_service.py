@@ -8,6 +8,7 @@ import logging
 import math
 import unicodedata
 from collections import defaultdict
+from collections.abc import Awaitable, Callable
 from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -89,6 +90,7 @@ from app.services.formatos_importacion_service import (
 )
 from app.services.idempotencia_fiscal_service import IdempotenciaFiscalService
 from app.services.duplicados_lotes_service import (
+    DuplicadosLoteError,
     DuplicadosLotePreflightCambioError,
     DuplicadosLotesService,
     aplicar_material_grupo_v2,
@@ -109,6 +111,9 @@ ERROR_ARCA_GLOBAL_10005_RECE = ErrorArcaFiscalResponse(
     alcance="global",
     mensaje="El punto de venta no está dado de alta como RECE en ARCA.",
 )
+
+
+ReservaRemanente = Callable[[], Awaitable[tuple[bool, OperacionIdempotente]]]
 
 
 class LoteComprobanteError(Exception):
@@ -1615,6 +1620,7 @@ class LoteComprobantesService:
         contextos_rece: list,
         confirmacion_duplicado_logico: bool,
         operacion_remanente_id: int | None = None,
+        reservar_remanente: ReservaRemanente | None = None,
     ):
         lote = await self.obtener_lote_resumen(lote_id, empresa_id)
         owner = (lote.metadata_json or {}).get("operacion_idempotente_id")
@@ -1625,6 +1631,7 @@ class LoteComprobantesService:
             operacion_id=operacion_id,
             owner_metadata_esperado=operacion_remanente_id or owner,
             operacion_remanente_id=operacion_remanente_id,
+            reservar_remanente=reservar_remanente,
             contextos_esperados=contextos_rece,
             material_rece_confirmado=material_rece,
             confirmacion_duplicado_logico=confirmacion_duplicado_logico,
@@ -3263,6 +3270,7 @@ class LoteComprobantesService:
         solo_revalidar: bool = False,
         encolar: bool = False,
         operacion_remanente_id: int | None = None,
+        reservar_remanente: ReservaRemanente | None = None,
     ) -> tuple[
         LoteComprobanteGrupo | None,
         list[ContextoElegibilidadRece],
@@ -3270,6 +3278,10 @@ class LoteComprobantesService:
         """Valida ownership y, si corresponde, publica el claim pre-ARCA."""
         sistemas = None
         if operacion_remanente_id is not None:
+            if not encolar or reservar_remanente is None:
+                raise LoteComprobanteConflictoError(
+                    "El remanente requiere comprobar los duplicados al encolar."
+                )
             sistemas = {
                 c.punto_venta_id: c.sistema_remanente
                 for c in contextos_esperados or ()
@@ -3363,7 +3375,10 @@ class LoteComprobantesService:
                 "La membresía RECE del reintento no es canónica."
             )
 
-        await self.db.rollback()
+        if reservar_remanente is not None:
+            await rollback_if_transaction_is_read_only(self.db)
+        else:
+            await self.db.rollback()
         elegibilidad = ElegibilidadReceService(self.db)
         try:
             async with AsyncExitStack() as stack:
@@ -3373,6 +3388,13 @@ class LoteComprobantesService:
                             empresa_id=empresa_id,
                             punto_venta_id=punto_venta_id,
                         )
+                    )
+
+                # La evaluación de duplicados también bloquea el lote y enlaza
+                # la operación raíz. Serializar antes de tomar esas dos filas.
+                if reservar_remanente is not None:
+                    await DuplicadosLotesService(self.db).adquirir_coordinacion(
+                        empresa_id=empresa_id, ambiente=settings.arca_env
                     )
 
                 materiales_por_contexto: dict[
@@ -3535,6 +3557,10 @@ class LoteComprobantesService:
                         for guarda in guardas
                     )
                 ):
+                    if operacion_remanente_id is not None:
+                        raise LoteComprobanteConflictoError(
+                            "El lote cambió desde que abriste la revisión."
+                        )
                     raise LoteComprobanteConflictoError(
                         "El reintento perdió el ownership idempotente antes de ARCA."
                     )
@@ -3655,6 +3681,8 @@ class LoteComprobantesService:
                             ReconciliacionLoteService,
                         )
 
+                        assert reservar_remanente is not None
+                        confirmacion_duplicado_logico, _ = await reservar_remanente()
                         try:
                             await ReconciliacionLoteService(self.db).exigir_remanente(
                                 lote_id,
@@ -3793,11 +3821,15 @@ class LoteComprobantesService:
                     )
                 await self.db.flush()
                 await self.db.commit()
-        except ElegibilidadReceError as exc:
+        except (ElegibilidadReceError, DuplicadosLoteError) as exc:
             await self.db.rollback()
             raise LoteComprobanteConflictoError(exc.mensaje) from exc
         except LoteComprobanteConflictoError:
             await self.db.rollback()
+            raise
+        except BaseException:
+            if reservar_remanente is not None and self.db.in_transaction():
+                await self.db.rollback()
             raise
 
         return (

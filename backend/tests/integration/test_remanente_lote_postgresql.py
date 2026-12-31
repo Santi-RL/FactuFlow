@@ -14,14 +14,17 @@ from app.arca.exceptions import ArcaConnectionError
 from app.arca.models import CAEResponse
 from app.models.comprobante import Comprobante
 from app.models.elegibilidad_rece import PuntoVentaElegibilidadReceRevision as Revision
+from app.models.idempotencia_fiscal import OperacionIdempotente as Operacion
 from app.models.idempotencia_fiscal import IntentoEmisionFiscal as Intento
 from app.models.lote_comprobante import LoteComprobante as Lote
 from app.models.lote_comprobante import LoteComprobanteEvento as Evento
 from app.models.lote_comprobante import LoteComprobanteGrupo as Grupo
 from app.models.punto_venta import PuntoVenta
+from app.models.usuario import Usuario
 from app.schemas.lote_comprobante import ConfirmacionReanudacionLote
 from app.services import lote_worker, verificacion_lotes_worker as cola
 from app.services.elegibilidad_rece_service import CLASIFICADOR_WSFE_VERSION
+from app.services.lote_comprobantes_service import LoteComprobantesService
 from app.services.puntos_venta_arca_service import PuntosVentaArcaService
 from app.services.reconciliacion_lote_service import ReconciliacionLoteService
 from tests.integration.test_integridad_fiscal_postgresql import (
@@ -155,6 +158,115 @@ async def _preparar_reapertura(db, monkeypatch):
         AsyncMock(return_value=False),
     )
     return wsfe, params, ids, solicitudes_nuevas
+
+
+@pytest.mark.integration
+async def test_dos_operadores_confirman_los_98_tras_la_admision(monkeypatch):
+    """Ambas claves ya existen cuando se intenta reservar la misma selección."""
+    url = require_disposable_postgres_url(purpose="reserva y cola del remanente")
+    await _reset_schema(url)
+    _run_alembic("upgrade", "head", url)
+    engine = create_async_engine(url)
+    factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
+    try:
+        async with factory() as db:
+            wsfe, params, ids, envios = await _preparar_reapertura(db, monkeypatch)
+            otro = Usuario(
+                nombre="Segundo operador",
+                email="segundo@example.test",
+                es_admin=True,
+                hashed_password="sintetico",
+            )
+            db.add(otro)
+            await db.commit()
+            otro_id = otro.id
+            servicio = ReconciliacionLoteService(db)
+            await servicio.verificar(*params)
+            plan = await servicio.preparar_reanudacion(*params)
+            await servicio.reanudar_numeracion_reservada(
+                *params,
+                ConfirmacionReanudacionLote(
+                    huella=plan.huella,
+                    fecha_emision=plan.fecha_emision,
+                    punto_venta=plan.punto_venta,
+                    acepta_emision=True,
+                ),
+                "confirmar-solo-reserva",
+            )
+            token = (
+                await servicio.preparar_remanente(*params)
+            ).confirmacion_fecha_fiscal
+            assert token and envios == [3]
+
+        original = LoteComprobantesService.obtener_confirmacion_fiscal_grupos
+        barrera = asyncio.Barrier(2)
+
+        async def simultaneas(self, **kwargs):
+            respuesta = await original(self, **kwargs)
+            await barrera.wait()
+            return respuesta
+
+        monkeypatch.setattr(
+            LoteComprobantesService, "obtener_confirmacion_fiscal_grupos", simultaneas
+        )
+
+        async def confirmar(usuario):
+            async with factory() as db:
+                operador = (params[0], params[1], usuario, params[3])
+                try:
+                    respuesta = await encolar(
+                        db, operador, ids[3:], token, f"confirmacion-operador-{usuario}"
+                    )
+                except HTTPException as exc:
+                    assert exc.status_code == 409
+                    assert (
+                        exc.detail["mensaje"]
+                        == "El lote cambió desde que abriste la revisión."
+                    )
+                    assert exc.detail["errores"] == [
+                        "Esta confirmación no inició otra emisión."
+                    ]
+                    return "conflicto"
+                return respuesta.lote.estado
+
+        resultados = await asyncio.wait_for(
+            asyncio.gather(confirmar(params[2]), confirmar(otro_id)), timeout=30
+        )
+        assert sorted(resultados) == ["conflicto", "en_cola"]
+        async with factory() as db:
+            evento = (
+                await db.scalars(
+                    select(Evento).where(Evento.accion == "remanente_encolado")
+                )
+            ).one()
+            assert evento.metadata_json["grupo_ids"] == ids[3:]
+            activa = (
+                await db.scalars(
+                    select(Operacion).where(Operacion.estado == "en_proceso")
+                )
+            ).one()
+            assert activa.id == evento.metadata_json["operacion_id"]
+            assert (
+                list(
+                    await db.scalars(
+                        select(Grupo.id)
+                        .where(Grupo.duplicados_reserva_operacion_id == activa.id)
+                        .order_by(Grupo.id)
+                    )
+                )
+                == ids[3:]
+            )
+        await lote_worker.LoteWorker().procesar_pendientes()
+        async with factory() as db:
+            assert (await db.get(Lote, params[0])).estado == "completado"
+            assert list(
+                await db.scalars(
+                    select(Comprobante.numero).order_by(Comprobante.numero)
+                )
+            ) == list(range(1, 102))
+        assert envios == list(range(3, 102))
+    finally:
+        await engine.dispose()
 
 
 @pytest.mark.integration

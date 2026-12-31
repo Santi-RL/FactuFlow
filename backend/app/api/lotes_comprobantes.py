@@ -6,6 +6,7 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
 from datetime import date
+from functools import partial
 from pathlib import Path
 from typing import Literal
 
@@ -911,13 +912,20 @@ async def _evaluar_control_duplicados_operacion(
     aceptacion_recibida: str | None,
     solicitante_nombre: str | None,
     reservar: bool = True,
+    bajo_coordinacion: bool = False,
 ) -> tuple[bool, OperacionIdempotente]:
     """Publica evidencia/aceptación v2 o reserva la selección antes de ARCA."""
     try:
-        await rollback_if_transaction_is_read_only(db)
-        control, aceptacion_id, accepted = await DuplicadosLotesService(
-            db
-        ).evaluar_y_reservar(
+        duplicados = DuplicadosLotesService(db)
+        if bajo_coordinacion:
+            # La reserva sólo se publica con el commit de la cola del remanente.
+            evaluar = partial(
+                duplicados.evaluar_y_reservar_bajo_coordinacion, commit=False
+            )
+        else:
+            await rollback_if_transaction_is_read_only(db)
+            evaluar = duplicados.evaluar_y_reservar
+        control, aceptacion_id, accepted = await evaluar(
             operacion_id=operacion_id,
             lote_id=lote_id,
             empresa_id=empresa_id,
@@ -938,6 +946,9 @@ async def _evaluar_control_duplicados_operacion(
                 "La operación idempotente dejó de estar disponible."
             )
     except (DatabaseTransactionBoundaryError, DuplicadosLoteError) as exc:
+        if bajo_coordinacion:
+            # El dueño del encolado debe revertir y cerrar su propia clave.
+            raise LoteComprobanteConflictoError(str(exc)) from exc
         categoria = (
             exc.categoria
             if isinstance(exc, DuplicadosLoteError)
@@ -1793,6 +1804,10 @@ async def reintentar_fallidos_lote(
             )
         admision_legacy = None
         if propietario_legacy_id is not None:
+            if origen is not None:
+                raise LoteComprobanteConflictoError(
+                    "Cambió la operación del lote. Volvé a revisar los comprobantes sin enviar."
+                )
             confirmacion_previa = None
             try:
                 confirmacion_previa = await service.obtener_confirmacion_fiscal_grupos(
@@ -1961,6 +1976,10 @@ async def reintentar_fallidos_lote(
                 grupo_ids=grupo_ids,
             )
         except LoteComprobanteError as exc:
+            if origen is not None:
+                raise LoteComprobanteConflictoError(
+                    "El lote cambió desde que abriste la revisión."
+                ) from exc
             await _guardar_y_lanzar_error_operacion_lote(
                 idempotencia,
                 operacion,
@@ -1979,11 +1998,10 @@ async def reintentar_fallidos_lote(
             )
 
         assert operacion_id_durable is not None
+        reservar_remanente = None
         if not control_duplicados_evaluado:
-            (
-                confirmacion_duplicado_ok,
-                operacion,
-            ) = await _evaluar_control_duplicados_operacion(
+            evaluar = partial(
+                _evaluar_control_duplicados_operacion,
                 db=db,
                 operacion_id=operacion_id_durable,
                 lote_id=lote_id,
@@ -1992,12 +2010,18 @@ async def reintentar_fallidos_lote(
                 grupo_ids=grupo_ids,
                 aceptacion_recibida=x_confirmacion_duplicado_logico,
                 solicitante_nombre=current_user_nombre,
+                bajo_coordinacion=origen is not None,
             )
+            if origen is None:
+                confirmacion_duplicado_ok, operacion = await evaluar()
+            else:
+                reservar_remanente = evaluar
 
         if background:
             lote = await service.encolar_reintento(
                 lote_id=lote_id,
                 operacion_remanente_id=origen,
+                reservar_remanente=reservar_remanente,
                 empresa_id=empresa_activa_id,
                 operacion_id=operacion_id_durable,
                 material_rece=material_rece,
@@ -2024,6 +2048,11 @@ async def reintentar_fallidos_lote(
             raise LoteComprobanteConflictoError(
                 "La operación de reintento dejó de estar disponible."
             )
+    except DatabaseTransactionBoundaryError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail="No se pudo acreditar una frontera de sólo lectura.",
+        ) from exc
     except DATABASE_TEMPORARILY_UNAVAILABLE_ERRORS:
         if fase_solicitud_arca.guarda_actual_iniciada:
             raise _error_db_post_arca_lote()
@@ -2109,6 +2138,11 @@ async def reintentar_fallidos_lote(
                     mensaje=str(exc),
                     categoria_error="lote_conflicto_pre_arca",
                     status_code=409,
+                    errores=(
+                        ["Esta confirmación no inició otra emisión."]
+                        if origen is not None
+                        else None
+                    ),
                 )
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
