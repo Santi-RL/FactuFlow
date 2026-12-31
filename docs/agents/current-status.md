@@ -1,6 +1,6 @@
 # Estado aceptado del repositorio
 
-Última revisión: 28/12/2026.
+Última revisión: 31/12/2026.
 
 Estado: VIGENTE.
 
@@ -11,11 +11,12 @@ El estado desplegado autoritativo vive en el plano de control `VPS Hostinger` /
 
 ## Línea base aceptada
 
-- La release publicada más reciente es `v0.3.19`. Incluye validación de
-  puntos y reservas al cargar lotes, resultados de emisión diferenciados,
-  recuperación por tramos mediante la API y mejoras de PDF.
-  El [dossier](../project/releases/v0.3.19-candidate.md) conserva el alcance,
-  la revisión, la CI y el retorno del corte.
+- La release publicada más reciente es `v0.3.20`. Incluye verificación en
+  segundo plano, reanudación de reservas por tramos, confirmación separada
+  de los comprobantes nunca enviados, control del plazo antes del despacho
+  y mejoras de concurrencia y detección de duplicados.
+  El [dossier](../project/releases/v0.3.20-candidate.md) conserva el alcance,
+  la evidencia de publicación, la CI y los criterios de retorno.
 - FastAPI, Vue 3 y persistencia SQLAlchemy; Alembic es el camino canónico de
   esquema fuera de tests controlados. Topología y salud de cada instalación se
   consultan en el plano de control.

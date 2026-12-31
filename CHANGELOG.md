@@ -18,6 +18,12 @@ Reglas vigentes desde 2026-05-22:
 
 ## [Unreleased]
 
+## [0.3.20] - 31/12/2026
+
+Publicada sobre `4fb2566f9f96591849316625447b01460727bb04`.
+[Release](https://github.com/Santi-RL/FactuFlow/releases/tag/v0.3.20) y
+[dossier](docs/project/releases/v0.3.20-candidate.md).
+
 - Al confirmar a la vez los mismos comprobantes sin enviar, una sola
   confirmación los pone en cola. La reserva de duplicados y el encolado se
   guardan juntos para evitar que una interrupción deje el lote bloqueado.
