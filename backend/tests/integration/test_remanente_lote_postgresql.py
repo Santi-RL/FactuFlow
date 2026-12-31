@@ -168,6 +168,7 @@ async def test_dos_operadores_confirman_los_98_tras_la_admision(monkeypatch):
     _run_alembic("upgrade", "head", url)
     engine = create_async_engine(url)
     factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
+    monkeypatch.setattr(lote_worker, "WorkerSessionLocal", factory)
     try:
         async with factory() as db:
             wsfe, params, ids, envios = await _preparar_reapertura(db, monkeypatch)
