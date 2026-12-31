@@ -8,12 +8,17 @@ from unittest.mock import AsyncMock
 import pytest
 from fastapi import HTTPException
 from sqlalchemy import delete, select
+from sqlalchemy.exc import TimeoutError as SQLAlchemyTimeoutError
 
 from app.api import lotes_comprobantes as api
 from app.arca import plazo_emision
 from app.arca.models import CAEResponse
+from app.models.comprobante import Comprobante
+from app.models.comprobante_item import ComprobanteItem
+from app.models.empresa import Empresa
 from app.models.lote_comprobante import LoteComprobanteEvento as Evento
 from app.models.lote_comprobante import LoteComprobanteGrupo as Grupo
+from app.models.idempotencia_fiscal import OperacionIdempotente as Operacion
 from app.models.usuario import Usuario
 from app.models.elegibilidad_rece import PuntoVentaElegibilidadReceRevision as Revision
 from app.models.punto_venta import PuntoVenta
@@ -22,11 +27,13 @@ from app.services.elegibilidad_rece_service import (
     ElegibilidadReceService,
     ElegibilidadReceError,
 )
+from app.schemas.comprobante import EmitirComprobanteRequest
 from app.schemas.lote_comprobante import LoteGrupoIdsRequest
 from app.services.lote_comprobantes_service import LoteComprobanteConflictoError
 from app.services.puntos_venta_arca_service import PuntosVentaArcaService
 from app.services.reconciliacion_lote_service import ReconciliacionLoteService
 from tests.integration.test_reconciliacion_lote_postgresql import preparar
+from tests.test_lotes_comprobantes import _persistir_comprobante_autorizado
 
 
 def encolar(
@@ -38,6 +45,7 @@ def encolar(
     *,
     origen=None,
     background=True,
+    aceptacion=None,
 ):
     lote, empresa, usuario, op = params
     return api.reintentar_fallidos_lote(
@@ -49,7 +57,7 @@ def encolar(
         ),
         x_confirmacion_fecha_fiscal=token,
         x_idempotency_key=clave,
-        x_confirmacion_duplicado_logico=None,
+        x_confirmacion_duplicado_logico=aceptacion,
         db=db,
         current_user=SimpleNamespace(id=usuario, nombre="Operador"),
         empresa_activa_id=empresa,
@@ -292,6 +300,111 @@ async def test_sin_opciones_confirmadas_no_pasa_al_worker(db_session, monkeypatc
     plan = await servicio.preparar_remanente(*params)
     assert "concepto" in plan.bloqueo
     assert not plan.confirmacion_fecha_fiscal
+
+
+async def test_remanente_con_coincidencia_reserva_solo_tras_aceptar(
+    db_session, monkeypatch
+):
+    wsfe, params, ids, servicio = await cerrar(db_session, monkeypatch)
+    token = (await servicio.preparar_remanente(*params)).confirmacion_fecha_fiscal
+    grupo = await db_session.get(Grupo, ids[3])
+    request = EmitirComprobanteRequest.model_validate(grupo.payload_json)
+    anterior = await _persistir_comprobante_autorizado(
+        db_session,
+        await db_session.get(Empresa, params[1]),
+        await db_session.get(PuntoVenta, request.punto_venta_id),
+        tipo_comprobante=grupo.tipo_comprobante,
+        numero=701,
+        fecha_emision=request.fecha_emision,
+        cae="00000000000701",
+        cae_vencimiento=request.fecha_emision + timedelta(days=9),
+        total=grupo.total_estimado,
+    )
+    comprobante = await db_session.get(Comprobante, anterior)
+    comprobante.receptor_numero_documento = request.numero_documento
+    comprobante.receptor_tipo_documento = request.tipo_documento
+    db_session.add(
+        ComprobanteItem(
+            comprobante_id=anterior,
+            **request.items[0].model_dump(),
+            subtotal=Decimal("1000.00"),
+        )
+    )
+    await db_session.commit()
+
+    with pytest.raises(HTTPException) as error:
+        await encolar(db_session, params, ids[3:], token)
+    assert error.value.status_code == 409
+    assert error.value.detail["categoria_error"] == "duplicado_logico_lote"
+    aceptacion = error.value.detail["aceptacion_id"]
+    await db_session.refresh(grupo)
+    assert grupo.duplicados_reserva_operacion_id is None
+    assert grupo.numero_asignado is None
+    assert not await db_session.scalar(
+        select(Evento.id).where(Evento.accion == "remanente_encolado")
+    )
+    respuesta = await encolar(db_session, params, ids[3:], token, aceptacion=aceptacion)
+    assert respuesta.lote.estado == "en_cola"
+    await db_session.refresh(grupo)
+    assert grupo.duplicados_reserva_operacion_id is not None
+    assert list(wsfe.enviados) == [1, 2, 3]
+
+
+@pytest.mark.parametrize("confirmado", [False, True], ids=["antes", "despues"])
+async def test_corte_al_guardar_reserva_y_cola(db_session, monkeypatch, confirmado):
+    wsfe, params, ids, servicio = await cerrar(db_session, monkeypatch)
+    token = (await servicio.preparar_remanente(*params)).confirmacion_fecha_fiscal
+    commit = db_session.commit
+
+    async def cortar():
+        if any(
+            isinstance(e, Evento) and e.accion == "reintento_encolado"
+            for e in db_session.new
+        ):
+            await db_session.flush()
+            assert await db_session.scalar(
+                select(Grupo.duplicados_reserva_operacion_id).where(Grupo.id == ids[3])
+            )
+            if confirmado:
+                await commit()
+            raise SQLAlchemyTimeoutError("Corte al publicar la cola")
+        await commit()
+
+    with monkeypatch.context() as corte:
+        corte.setattr(db_session, "commit", cortar)
+        with pytest.raises(HTTPException if confirmado else SQLAlchemyTimeoutError):
+            await encolar(db_session, params, ids[3:], token)
+
+    db_session.expire_all()
+    grupo = await db_session.get(Grupo, ids[3])
+    operacion = (
+        await db_session.scalars(
+            select(Operacion).where(
+                Operacion.tipo_operacion == "reintentar_fallidos_lote"
+            )
+        )
+    ).one()
+    assert grupo.numero_asignado is None and grupo.cae is None
+    if confirmado:
+        assert grupo.estado == "validado"
+        assert grupo.duplicados_reserva_operacion_id == operacion.id
+        assert operacion.response_json["lote"]["estado"] == "en_cola"
+    else:
+        assert grupo.estado == "fallido"
+        assert grupo.duplicados_reserva_operacion_id is None
+        assert operacion.estado == "interrumpida_pre_arca"
+        assert not await db_session.scalar(
+            select(Evento.id).where(Evento.accion == "remanente_encolado")
+        )
+        plan = await servicio.preparar_remanente(*params)
+        assert plan.confirmacion_fecha_fiscal == token
+    assert (await encolar(db_session, params, ids[3:], token)).lote.estado == "en_cola"
+    assert (
+        await db_session.scalars(
+            select(Evento).where(Evento.accion == "remanente_encolado")
+        )
+    ).one().metadata_json["grupo_ids"] == ids[3:]
+    assert list(wsfe.enviados) == [1, 2, 3]
 
 
 async def test_recontrol_antes_de_encolar_si_desaparece_el_cierre(

@@ -18,6 +18,9 @@ Reglas vigentes desde 2026-05-22:
 
 ## [Unreleased]
 
+- Al confirmar a la vez los mismos comprobantes sin enviar, una sola
+  confirmación los pone en cola. La reserva de duplicados y el encolado se
+  guardan juntos para evitar que una interrupción deje el lote bloqueado.
 - Se actualizaron las dependencias de desarrollo del frontend `js-beautify`,
   `glob` y `minimatch` para resolver los avisos de seguridad de npm.
   Las dependencias de producción se mantienen sin cambios.
