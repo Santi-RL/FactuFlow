@@ -257,7 +257,7 @@ onBeforeUnmount(() => {
 
         <!-- Version info -->
         <div class="border-t border-border-subtle p-4 text-xs text-brand-slate">
-          FactuFlow v0.3.19
+          FactuFlow v0.3.20
         </div>
       </div>
     </aside>
