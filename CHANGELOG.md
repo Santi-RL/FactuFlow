@@ -18,6 +18,10 @@ Reglas vigentes desde 2026-05-22:
 
 ## [Unreleased]
 
+- Se actualizaron las dependencias de desarrollo del frontend `js-beautify`,
+  `glob` y `minimatch` para resolver los avisos de seguridad de npm.
+  Las dependencias de producción se mantienen sin cambios.
+
 - El control de duplicados en lotes consulta los antecedentes individuales en
   conjunto para reducir las esperas en la base de datos. Cada verificación
   previa al envío vuelve a consultar la selección original completa.

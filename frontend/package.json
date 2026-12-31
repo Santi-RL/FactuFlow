@@ -55,9 +55,9 @@
   },
   "overrides": {
     "@vue/test-utils": {
-      "js-beautify": "2.0.3"
+      "js-beautify": "2.1.0"
     },
-    "glob": "14.0.6",
-    "minimatch": "11.0.12"
+    "glob": "15.0.20",
+    "minimatch": "11.0.31"
   }
 }
