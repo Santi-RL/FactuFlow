@@ -1,6 +1,6 @@
 # Puertas de calidad y evidencia de cambios
 
-Última actualización: 06/11/2026
+Última actualización: 29/12/2026
 
 Estado: VIGENTE para todo cambio nuevo.
 
@@ -100,25 +100,49 @@ no puede completarse, informar el bloqueo antes de declarar listo el candidato.
 
 ### Configuración y severidad
 
-La configuración predeterminada de cierre del proyecto es Codex con
-**GPT-6.1 Sol (`gpt-6.1-sol`), razonamiento `medium` y `--max-priority P2`**.
-El rango evaluado incluye P0, P1 y P2; P3 se incorpora sólo por pedido explícito.
-La prioridad debe pasarse al helper: su valor predeterminado de P0 no satisface
-esta configuración del proyecto.
+Cuando corresponda revisar, elegir el modelo y el razonamiento por el riesgo
+del cambio. Si una unidad abarca varias filas, aplicar la de mayor riesgo a
+toda la unidad. La elección explícita del usuario tiene prioridad.
 
-Parámetros del proyecto para el helper compartido, además del objetivo y las
-opciones operativas que correspondan:
+| Alcance de la revisión | Modelo recomendado | Parámetros del helper |
+| --- | --- | --- |
+| Interfaz y funciones administrativas sin impacto fiscal | GPT-6.1 Sol | `--model gpt-6.1-sol --thinking medium` |
+| Backend y servicios compartidos | GPT-6.2 Sol | `--model gpt-6.2-sol --thinking high` |
+| Emisión fiscal, numeración o CAE | GPT-6.3 Astra | `--model gpt-6.3-astra --thinking high` |
+| Idempotencia, concurrencia o recuperación fiscal compleja | GPT-6.3 Astra | `--model gpt-6.3-astra --thinking xhigh` |
 
-```text
---engine codex --model gpt-6.1-sol --thinking medium --max-priority P2 --codex-no-fallback
-```
+Si el usuario solicita una revisión exclusivamente editorial, recomendar
+GPT-6.1 Sol con razonamiento `medium`, salvo que el contenido trate un riesgo
+mayor de la tabla. Se mantienen los criterios de «Cuándo corresponde».
 
-`--codex-no-fallback` conserva el modelo elegido y la ruta inicial de
-autenticación; si no están disponibles, informar la indisponibilidad. Una
-elección explícita del usuario para la unidad prevalece sobre los valores
-predeterminados. Elegir la configuración antes de ejecutar y mantenerla en las
-repeticiones posteriores a correcciones; no cambiar modelo, razonamiento,
-prioridad ni ruta para obtener otro veredicto.
+#### Solicitud de autorización
+
+Cuando haga falta pedir autorización para usar `autoreview`, explicar en la
+misma solicitud qué se va a revisar, qué modelo y nivel de razonamiento se
+recomiendan y por qué. Ofrecer al usuario cambiar cualquiera de los dos antes
+de ejecutar. Si se solicita enviar contexto privado, especificar también qué
+se enviará y a qué servicio. Esperar la respuesta y respetar la elección del
+usuario.
+
+> Para revisar la recuperación de lotes recomiendo GPT-6.3 Astra con razonamiento
+> muy alto (`xhigh`) por el riesgo de duplicar una emisión al reintentar.
+> ¿Autorizás enviar a OpenAI los cambios de código y sus pruebas para ejecutar
+> `autoreview` con esa configuración o preferís otro modelo o nivel de razonamiento?
+
+#### Ejecución
+
+Pasar explícitamente `--model` y `--thinking` según la elección anterior.
+Usar Codex con `--max-priority P2` para cubrir P0, P1 y P2. Incluir P3 sólo
+por pedido explícito. Para revisiones internas usar `--no-web-search`.
+Mantener `--engine codex` y `--codex-no-fallback`. En Windows, usar el lanzador
+del perfil exclusivo de ChatGPT indicado en la guía compartida, que ya aporta
+estos dos últimos parámetros.
+
+Si el modelo, el razonamiento o la ruta de autenticación no están disponibles,
+informar la limitación y acordar cualquier alternativa con el usuario antes de
+usarla. Mantener la misma configuración al repetir la revisión tras una
+corrección. No cambiar modelo, razonamiento, prioridad ni ruta para obtener
+otro veredicto.
 
 ### Objetivo completo de la revisión
 

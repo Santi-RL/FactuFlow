@@ -478,8 +478,29 @@ Construcción de la relación:
 - Interna: bloques con al menos dos actuales por identidad; una fila por miembro
   y campo coincidente, sin expandir pares internos.
 - Individual: agrupar por firma equivalente de todos los argumentos y la
-  huella del predicado legacy. Consultar una vez por firma, preservando su
-  comparación y fallback; no sustituirlo por la clave parcial v2.
+  huella del predicado legacy. Consultar en conjunto las claves exactas de
+  punto, tipo, fecha, total y documento del mismo emisor. Cada autorización se
+  compara con la huella de su clave, priorizando el intento autorizado y
+  reconstruyéndola desde el comprobante solo si falta. Descartar los antecedentes
+  vinculados a lotes una vez por firma en cada evaluación. Conservar para cada
+  grupo todos los testigos individuales en orden de ID, aun cuando otra
+  coincidencia provenga de un lote.
+  La identidad de los bloques conserva los argumentos originales y la huella.
+  No se sustituye por la clave parcial v2.
+
+La agrupación de lecturas solo dura una evaluación. El resumen, el detalle,
+la admisión, el worker, los reintentos y la reanudación de reservas vuelven a
+leer la selección completa que corresponda en cada control. No se comparte
+una respuesta entre verificaciones, ni siquiera dentro del mismo envío.
+Se acotan los parámetros en SQLite y PostgreSQL sin truncar resultados. Un
+error de lectura interrumpe la evaluación sin habilitar el envío. Se conservan
+los dos controles previos, la coordinación, las guardas, la confirmación, las
+reservas de numeración y la reconciliación de resultados inciertos.
+
+La verificación de este cambio contrasta el predicado individual, firmas con
+una misma clave y distintos ítems, documentos anónimos, emisor, centavos,
+procedencia mixta, antecedentes nuevos entre controles, límites de consulta y
+la matriz de concurrencia, replay, recuperación y fallos de este diseño.
 
 Los estados sin autorización, reserva ni incertidumbre permanecen como contexto
 agregado del resumen y de la delimitación completa, fuera del detalle ligado

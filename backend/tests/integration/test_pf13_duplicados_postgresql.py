@@ -55,6 +55,7 @@ from tests.test_duplicados_lotes_v2 import (
     _crear_escenario_coordinacion,
     _crear_escenario_dos_lotes_coincidentes,
     _ejecutar_contencion_dos_lotes,
+    _verificar_lectura_individual_agrupada,
 )
 
 REVISION_ANTERIOR = "f4a5b6c7d8e9"
@@ -666,6 +667,24 @@ async def _crear_testigo_tardio(
         )
         await session.commit()
         return int(group.id)
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_postgresql_lectura_individual_agrupada() -> None:
+    database_url = require_disposable_postgres_url(
+        purpose="lectura agrupada de comprobantes individuales PF-13"
+    )
+    await _reset_schema(database_url)
+    _run_alembic("upgrade", "head", database_url)
+    engine = create_async_engine(database_url)
+    factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
+    try:
+        empresa_id, *_ = await _crear_escenario_coordinacion(factory)
+        async with factory() as session:
+            await _verificar_lectura_individual_agrupada(session, empresa_id)
+    finally:
+        await engine.dispose()
 
 
 @pytest.mark.integration

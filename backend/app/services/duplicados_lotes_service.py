@@ -33,7 +33,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.arca.utils import validate_cuit
+from app.arca.utils import clean_cuit, validate_cuit
 from app.core.fiscal_storage import (
     amount_sum,
     decimal_search_key,
@@ -55,7 +55,11 @@ from app.models.elegibilidad_rece import (
     PuntoVentaGuardaEmisionRece,
 )
 from app.schemas.comprobante import EmitirComprobanteRequest
-from app.services.idempotencia_fiscal_service import IdempotenciaFiscalService
+from app.services.idempotencia_fiscal_service import (
+    FiltroIndividualLote,
+    FirmaIndividualLote,
+    IdempotenciaFiscalService,
+)
 
 VERSION = "duplicados_lotes/v2"
 RELACION_FORMATO = "duplicados_relacion/1"
@@ -1400,10 +1404,9 @@ class DuplicadosLotesService:
     ) -> None:
         idempotencia = IdempotenciaFiscalService(self.db)
         points: dict[int, PuntoVenta | None] = {}
-        signatures: dict[
-            str,
-            tuple[list[Any], dict[int, IntentoEmisionFiscal]],
-        ] = {}
+        entradas: list[
+            tuple[LoteComprobanteGrupo, dict[str, Any], FirmaIndividualLote]
+        ] = []
         for grupo in grupos:
             if not grupo.payload_json or not grupo.punto_venta_id:
                 continue
@@ -1412,6 +1415,10 @@ class DuplicadosLotesService:
             except Exception:
                 control["cobertura"] = "no_comprobable"
                 continue
+            if request.empresa_id != empresa_id:
+                raise DuplicadosLoteError(
+                    "El comprobante no pertenece al emisor del lote."
+                )
             point_id = int(grupo.punto_venta_id)
             if point_id not in points:
                 points[point_id] = (
@@ -1425,6 +1432,18 @@ class DuplicadosLotesService:
             punto = points[point_id]
             if punto is None:
                 continue
+            total = Decimal(str(grupo.total_estimado))
+            filtro = FiltroIndividualLote(
+                point_id,
+                request.tipo_comprobante,
+                request.fecha_emision,
+                total,
+                clean_cuit(request.numero_documento),
+            )
+            huella = idempotencia.calcular_huella_logica(
+                request=request, punto_venta_numero=punto.numero, total=total
+            )
+            # La firma durable mantiene el documento original, no el normalizado para SQL.
             firma = {
                 "predicado": "idempotencia_fiscal.buscar_duplicados_logicos_lote/1",
                 "argumentos": {
@@ -1436,78 +1455,51 @@ class DuplicadosLotesService:
                     "total": decimal_dos_posiciones(grupo.total_estimado),
                     "receptor_numero_documento": str(request.numero_documento or ""),
                 },
-                "huella_logica": idempotencia.calcular_huella_logica(
-                    request=request,
-                    punto_venta_numero=punto.numero,
-                    total=Decimal(str(grupo.total_estimado)),
-                ),
+                "huella_logica": huella,
             }
-            signature_key = _json_canonico(firma)
-            cached = signatures.get(signature_key)
-            if cached is None:
-                matches = await idempotencia.buscar_duplicados_logicos_lote(
-                    request=request,
-                    punto_venta=punto,
-                    total=Decimal(str(grupo.total_estimado)),
+            entradas.append((grupo, firma, (filtro, huella)))
+
+        matches = await idempotencia.buscar_duplicados_logicos_lote(
+            empresa_id=empresa_id, firmas={clave for _, _, clave in entradas}
+        )
+        match_ids = {int(c.id) for lista in matches.values() for c in lista}
+        linked_ids: set[int] = set()
+        for ids in _particiones_lectura(match_ids):
+            linked_ids.update(
+                await self.db.scalars(
+                    select(IntentoEmisionFiscal.comprobante_id).where(
+                        IntentoEmisionFiscal.comprobante_id.in_(ids),
+                        IntentoEmisionFiscal.grupo_id.is_not(None),
+                    )
                 )
-                matches = sorted(matches, key=lambda item: int(item.id))
-                match_ids = [int(match.id) for match in matches]
-                linked_ids = set()
-                for match_partition in _particiones_parametros(match_ids):
-                    linked_ids.update(
-                        (
-                            await self.db.execute(
-                                select(IntentoEmisionFiscal.comprobante_id).where(
-                                    IntentoEmisionFiscal.comprobante_id.in_(
-                                        match_partition
-                                    ),
-                                    IntentoEmisionFiscal.grupo_id.is_not(None),
-                                )
-                            )
-                        ).scalars()
-                    )
-                individual_matches = [
-                    match for match in matches if int(match.id) not in linked_ids
-                ]
-                individual_ids = [int(match.id) for match in individual_matches]
-                attempts = []
-                for individual_partition in _particiones_parametros(individual_ids):
-                    attempts.extend(
-                        list(
-                            (
-                                await self.db.execute(
-                                    select(IntentoEmisionFiscal)
-                                    .options(
-                                        selectinload(IntentoEmisionFiscal.operacion)
-                                    )
-                                    .where(
-                                        IntentoEmisionFiscal.comprobante_id.in_(
-                                            individual_partition
-                                        ),
-                                        IntentoEmisionFiscal.estado == "autorizado",
-                                    )
-                                    .order_by(
-                                        IntentoEmisionFiscal.comprobante_id,
-                                        IntentoEmisionFiscal.resultado_fiscal_at.desc().nulls_last(),
-                                        IntentoEmisionFiscal.created_at.desc().nulls_last(),
-                                        IntentoEmisionFiscal.id.desc(),
-                                    )
-                                )
-                            )
-                            .scalars()
-                            .all()
-                        )
-                    )
-                latest_attempt: dict[int, IntentoEmisionFiscal] = {}
-                for attempt in attempts:
-                    if attempt.comprobante_id is not None:
-                        latest_attempt.setdefault(int(attempt.comprobante_id), attempt)
-                cached = (individual_matches, latest_attempt)
-                signatures[signature_key] = cached
-            individual_matches, latest_attempt = cached
-            if not individual_matches:
-                continue
-            for match in individual_matches:
+            )
+        # Los grupos con la misma firma comparten el descarte de antecedentes
+        # de lote solo durante este control. Conservar el orden por ID.
+        if linked_ids:
+            for clave, candidatos in matches.items():
+                matches[clave] = [c for c in candidatos if int(c.id) not in linked_ids]
+
+        latest_attempt: dict[int, IntentoEmisionFiscal] = {}
+        for ids in _particiones_lectura(match_ids - linked_ids):
+            attempts = await self.db.scalars(
+                select(IntentoEmisionFiscal)
+                .options(selectinload(IntentoEmisionFiscal.operacion))
+                .where(
+                    IntentoEmisionFiscal.comprobante_id.in_(ids),
+                    IntentoEmisionFiscal.estado == "autorizado",
+                )
+                .order_by(
+                    IntentoEmisionFiscal.comprobante_id,
+                    IntentoEmisionFiscal.resultado_fiscal_at.desc().nulls_last(),
+                    IntentoEmisionFiscal.created_at.desc().nulls_last(),
+                    IntentoEmisionFiscal.id.desc(),
+                )
+            )
+            for attempt in attempts:
+                latest_attempt.setdefault(int(attempt.comprobante_id), attempt)
+
+        for grupo, firma, clave in entradas:
+            for match in matches[clave]:
                 attempt = latest_attempt.get(int(match.id))
                 evidence = {
                     "operacion_id": attempt.operacion_id if attempt else None,

@@ -9,7 +9,8 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import event, select, update
+from sqlalchemy import event, insert, select, update
+from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.api.lotes_comprobantes import (
@@ -23,7 +24,8 @@ from app.models.elegibilidad_rece import (
     PuntoVentaElegibilidadReceActual,
     PuntoVentaElegibilidadReceRevision,
 )
-from app.models.idempotencia_fiscal import OperacionIdempotente
+from app.models.comprobante import Comprobante
+from app.models.idempotencia_fiscal import IntentoEmisionFiscal, OperacionIdempotente
 from app.models.lote_comprobante import LoteComprobante, LoteComprobanteGrupo
 from app.models.punto_venta import PuntoVenta
 from app.services.duplicados_lotes_service import (
@@ -34,7 +36,113 @@ from app.services.elegibilidad_rece_service import (
     ContextoElegibilidadRece,
     ElegibilidadReceService,
 )
-from app.services.idempotencia_fiscal_service import IdempotenciaFiscalService
+from app.services.idempotencia_fiscal_service import (
+    FiltroIndividualLote,
+    IdempotenciaFiscalService,
+)
+
+
+async def _verificar_lectura_individual_agrupada(session, empresa_id):
+    """Compara claves exactas, huellas y límites con múltiples páginas de resultados."""
+    punto = PuntoVenta(empresa_id=empresa_id, numero=7, activo=True)
+    session.add(punto)
+    await session.flush()
+    fecha = date(2026, 8, 9)
+    total = Decimal("1210.00")
+    servicio = IdempotenciaFiscalService(session)
+    filtro = FiltroIndividualLote(punto.id, 6, fecha, total, "0")
+
+    def comprobante(numero, **cambios):
+        datos = dict(
+            empresa_id=empresa_id,
+            punto_venta_id=punto.id,
+            numero=numero,
+            tipo_comprobante=6,
+            concepto=1,
+            fecha_emision=fecha,
+            total=total,
+            subtotal=total,
+            estado="autorizado",
+            receptor_tipo_documento=99,
+            receptor_numero_documento="0",
+            cae=f"{numero:014d}",
+            cae_vencimiento=date(2026, 8, 19),
+        )
+        return {**datos, **cambios}
+
+    # Una clave anónima con más candidatos que el máximo de parámetros.
+    await session.execute(
+        insert(Comprobante),
+        [comprobante(numero) for numero in range(1, 903)],
+    )
+    await session.execute(
+        insert(Comprobante),
+        [
+            comprobante(903, total=Decimal("1210.01")),
+            comprobante(904, receptor_numero_documento="1"),
+            comprobante(905, estado="rechazado", cae=None, cae_vencimiento=None),
+        ],
+    )
+    primero = await session.scalar(
+        select(Comprobante)
+        .where(Comprobante.numero == 1)
+        .options(selectinload(Comprobante.punto_venta), selectinload(Comprobante.items))
+    )
+    reconstruida = servicio.calcular_huella_logica_comprobante(primero)
+    guardada = "a" * 64
+    session.add(
+        IntentoEmisionFiscal(
+            empresa_id=empresa_id,
+            punto_venta_id=punto.id,
+            punto_venta_numero=7,
+            numero_planificado=1,
+            tipo_comprobante=6,
+            fecha_emision=fecha,
+            total=total,
+            comprobante_id=primero.id,
+            estado="autorizado",
+            cae=primero.cae,
+            cae_vencimiento=primero.cae_vencimiento,
+            payload_hash="b" * 64,
+            huella_logica=guardada,
+        )
+    )
+    await session.flush()
+    # Los dos filtros con un solo campo distinto no pueden cruzarse.
+    alternativa = filtro._replace(documento="1", total=Decimal("1210.01"))
+    firmas = {(filtro._replace(documento=str(n)), guardada) for n in range(2, 1002)} | {
+        (filtro, reconstruida),
+        (filtro, guardada),
+        (alternativa, reconstruida),
+    }
+    parametros = []
+
+    def medir(_conn, _cursor, _sql, params, _context, _many):
+        parametros.append(len(params))
+
+    engine = session.get_bind()
+    event.listen(engine, "before_cursor_execute", medir)
+    try:
+        encontrados = await servicio.buscar_duplicados_logicos_lote(
+            empresa_id=empresa_id, firmas=firmas
+        )
+    finally:
+        event.remove(engine, "before_cursor_execute", medir)
+    assert len(parametros) <= 20
+    assert max(parametros) <= 999
+    assert set(encontrados) == firmas
+    assert [c.numero for c in encontrados[filtro, guardada]] == [1]
+    assert [c.numero for c in encontrados[filtro, reconstruida]] == list(range(2, 903))
+    assert sum(map(len, encontrados.values())) == 902
+    ajeno = await servicio.buscar_duplicados_logicos_lote(
+        empresa_id=empresa_id + 1, firmas={(filtro, guardada)}
+    )
+    assert ajeno[filtro, guardada] == []
+
+
+@pytest.mark.asyncio
+async def test_sqlite_lectura_individual_agrupada(db_session, test_empresa):
+    await _verificar_lectura_individual_agrupada(db_session, test_empresa.id)
 
 
 def test_distribucion_parcial_documento_evitas_barrido_cartesiano() -> None:

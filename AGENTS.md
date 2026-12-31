@@ -191,10 +191,14 @@ cuando se quiera aplicar formato. Los detalles y matrices vigentes viven en
   claridad.
 - La política de `autoreview` vive en
   [`docs/agents/change-quality-gates.md`](docs/agents/change-quality-gates.md#revisión-independiente-con-autoreview).
-  Consultar allí obligatoriedad, configuración, alcance y tratamiento de
-  resultados, y seguir la skill instalada para la ejecución. Clawpatch se
-  ejecuta sólo por pedido explícito o exigencia del runbook aplicable; no
-  incrustar aquí workarounds operativos extensos.
+  Consultar allí cuándo corresponde, cómo elegir el modelo según el riesgo y
+  cómo tratar los resultados. Seguir la skill instalada para la ejecución.
+- Cuando haga falta pedir autorización para usar `autoreview`, indicar en la
+  misma solicitud el **modelo y el nivel de razonamiento recomendados**, explicar
+  brevemente el motivo y ofrecer al usuario cambiar cualquiera de los dos antes
+  de ejecutar. Respetar su elección y las autorizaciones ya concedidas.
+- Ejecutar Clawpatch sólo por pedido explícito o exigencia del runbook aplicable.
+  Evitar incluir aquí instrucciones operativas extensas.
 
 ## Despliegue por SHA exacto
 
