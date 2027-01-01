@@ -6,10 +6,10 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from app.core.condicion_iva_receptor import normalizar_condicion_iva_receptor
 from app.core.provincias import normalizar_provincia_argentina
 
 Jurisdiccion = Literal["CABA", "PBA", "otra"]
+TIPOS_CON_LEYENDAS = frozenset({1, 2, 3, 6, 7, 8, 11, 12, 13})
 LEYENDA_CABA = (
     "147 – Teléfono Gratuito CABA, Área de Defensa y Protección al Consumidor"
 )
@@ -94,12 +94,10 @@ def resolver_jurisdicciones(
 
 
 def leyendas_consumidor(
-    tipo: int, condicion: str | None, fecha: date, zonas: JurisdiccionesPDF
+    tipo: int, fecha: date, zonas: JurisdiccionesPDF
 ) -> tuple[str, ...]:
     """Una sola vez por jurisdicción, en orden estable, también en NC y ND."""
-    if tipo not in {6, 7, 8, 11, 12, 13} or not isinstance(condicion, str):
-        return ()
-    if normalizar_condicion_iva_receptor(condicion) != "CF":
+    if tipo not in TIPOS_CON_LEYENDAS:
         return ()
     presentes = {zonas.emision, zonas.receptor, zonas.destino}
     leyendas = []

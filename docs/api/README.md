@@ -1301,13 +1301,14 @@ Cada hoja indica su número y el total de páginas del comprobante en el margen
 inferior. La numeración es la misma en la vista previa y la descarga y se
 reinicia en cada PDF del ZIP.
 
-En factura, nota de crédito y nota de débito B/C a consumidor final, la vista
+En factura, nota de crédito y nota de débito A, B y C, la vista
 previa del PDF, la descarga y el ZIP muestran las
 [leyendas de orientación al consumidor](../agents/pf-04-pdf-representacion-fiscal-design.md#orientación-al-consumidor-en-caba-y-pba)
 entre los totales y el QR. Se resuelven por comprobante con la fecha de emisión
-y los datos disponibles de emisión, receptor y destino. Las jurisdicciones
+y los datos disponibles de emisión, receptor y destino, independientemente
+de la condición frente al IVA. Las jurisdicciones
 internas no se exponen en las respuestas ni cambian el QR.
-Si se retoma una nota guiada a consumidor final antes de solicitar CAE, se
+Si se retoma una nota guiada de cualquier clase admitida antes de solicitar CAE, se
 revalida el original local para recuperar la jurisdicción del receptor y el
 destino. No se repite la consulta de una factura externa.
 

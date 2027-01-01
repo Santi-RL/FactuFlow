@@ -403,11 +403,12 @@ Si el comprobante está autorizado, verás:
   Las facturas corrientes ocupan una hoja. Si el detalle ocupa varias,
   el pie de cada hoja indica su número y el total de páginas del comprobante,
   por ejemplo «Pág. 2/3». La numeración vuelve a empezar en cada PDF del ZIP.
-- En facturas y notas de crédito y débito B y C a consumidor final, con o sin
-  documento, el PDF muestra los teléfonos de orientación debajo de los totales
+- En facturas y notas de crédito y débito A, B y C, cualquiera sea la condición
+  del receptor frente al IVA, el PDF muestra los teléfonos de orientación debajo de los totales
   y antes del QR. Pueden aparecer juntos el 147 de CABA y el 148 de la
-  provincia de Buenos Aires. Por ejemplo, una factura del 21/11/2026 emitida
-  en CABA a un consumidor de La Plata muestra ambos.
+  provincia de Buenos Aires. Por ejemplo, una factura A del 21/11/2026 emitida
+  en CABA a un responsable inscripto con domicilio en La Plata, Buenos Aires,
+  muestra ambos. Las leyendas no cambian la condición de IVA del receptor.
 - Se toma la provincia del punto de venta o, si falta, la del emisor. También
   se considera la del receptor y la de entrega o prestación si se informó.
   Si cargás el domicilio a mano o en un archivo, escribí la provincia al final,

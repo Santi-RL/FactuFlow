@@ -1022,8 +1022,11 @@ async def test_replay_individual_pre_arca_reclama_y_continua_una_sola_vez(
 
 
 @pytest.mark.parametrize("primer_estado", [503, 409])
+@pytest.mark.parametrize("tipo,condicion", [(6, "CF"), (1, "RI")])
 async def test_nota_retomada_recupera_destino_local_antes_de_arca(
     primer_estado,
+    tipo,
+    condicion,
     db_session,
     test_empresa,
     test_user,
@@ -1036,16 +1039,25 @@ async def test_nota_retomada_recupera_destino_local_antes_de_arca(
     from tests.test_notas_service import request as preparar_nota
 
     facturas, punto = await crear_historia(
-        db_session, test_empresa, monkeypatch, destino="CABA"
+        db_session,
+        test_empresa,
+        monkeypatch,
+        destino="CABA",
+        tipo_factura=tipo,
+        condicion_receptor=condicion,
     )
     original = await NotasService(db_session).original(
-        test_empresa.id, 6, punto.numero, facturas[0].numero
+        test_empresa.id, tipo, punto.numero, facturas[0].numero
     )
     _, punto_nota = await _request_emitir_rece(
         db_session, empresa=test_empresa, usuario_id=test_user.id
     )
     nota = preparar_nota(
-        original, empresa_id=test_empresa.id, punto_venta_id=punto_nota.id
+        original,
+        tipo=3 if tipo == 1 else 8,
+        condicion_iva=condicion,
+        empresa_id=test_empresa.id,
+        punto_venta_id=punto_nota.id,
     )
     destinos = []
 

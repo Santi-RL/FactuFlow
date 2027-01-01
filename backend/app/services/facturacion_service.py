@@ -35,7 +35,11 @@ from app.arca.wsaa import WSAAClient
 from app.arca.wsfev1 import WSFEv1Client
 from app.core.config import settings
 from app.core.documento_receptor import normalizar_documento, parse_tipo_documento
-from app.core.leyendas_consumidor import JurisdiccionesPDF, resolver_jurisdicciones
+from app.core.leyendas_consumidor import (
+    TIPOS_CON_LEYENDAS,
+    JurisdiccionesPDF,
+    resolver_jurisdicciones,
+)
 from app.core.condicion_iva_receptor import (
     normalizar_condicion_iva_receptor,
     resolver_condicion_iva_receptor_id,
@@ -2627,7 +2631,7 @@ class FacturacionService:
         if request.tipo_documento == 80 and not validate_cuit(request.numero_documento):
             raise ValidationError("El CUIT informado es inválido")
 
-        if normalizar_condicion_iva_receptor(request.condicion_iva) != "CF":
+        if request.tipo_comprobante not in TIPOS_CON_LEYENDAS:
             return None
         provincia = getattr(empresa, "provincia", None)
         zonas = resolver_jurisdicciones(

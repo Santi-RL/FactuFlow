@@ -129,10 +129,11 @@ espacio y que la cuenta se reinicie en cada PDF del ZIP.
 ### Orientación al consumidor
 
 Con comprobantes sintéticos, revisar vista previa, descarga individual y ZIP.
-Para factura, NC y ND B/C a consumidor final del 21/11/2026, cruzar emisor de
+Para factura, NC y ND A, B y C del 21/11/2026, cruzar emisor de
 Córdoba y receptor de PBA (148), CABA con PBA (147 y 148) y dos domicilios en
-CABA (un solo 147). Repetir con y sin identificación. Al 20/11/2026 omitir el
-148. En A o con receptor exento omitir ambas. Comprobar en una y varias hojas
+CABA (un solo 147). Incluir A a inscripto y monotributista, B a exento,
+consumidor final con y sin identificación y C a inscripto. Al 20/11/2026
+omitir el 148. Sin jurisdicción alcanzada, omitir ambas. Comprobar en una y varias hojas
 que el último bloque conserva totales, leyendas destacadas, QR y CAE legibles.
 Con evidencia original, editar las fichas de prueba y verificar que al volver
 a descargar se conserven las leyendas. No solicitar CAE.

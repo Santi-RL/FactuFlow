@@ -7,10 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from app.arca.exceptions import ArcaServiceError
-from app.core.condicion_iva_receptor import (
-    CONDICIONES_IVA_IDS,
-    normalizar_condicion_iva_receptor,
-)
+from app.core.condicion_iva_receptor import CONDICIONES_IVA_IDS
 from app.core.comprobante_totales import preparar_importes
 from app.core.documento_receptor import normalizar_documento
 from app.models.comprobante import Comprobante
@@ -286,11 +283,6 @@ class NotasService:
         # Conservan su contrato y las validaciones ARCA existentes; la nueva
         # preparación individual siempre declara total, parcial o ajuste.
         if request.tipo_comprobante not in TIPOS_NOTA or request.alcance_nota is None:
-            return
-        if (
-            solo_local
-            and normalizar_condicion_iva_receptor(request.condicion_iva) != "CF"
-        ):
             return
         if (
             request.concepto in (2, 3)

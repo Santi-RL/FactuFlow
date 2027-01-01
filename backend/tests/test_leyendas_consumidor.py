@@ -21,31 +21,17 @@ FECHA = date(2026, 11, 21)
 AMBAS = resolver_jurisdicciones("CABA", "Calle 123, La Plata, Buenos Aires")
 
 
-@pytest.mark.parametrize("tipo", [6, 7, 8, 11, 12, 13])
-@pytest.mark.parametrize("condicion", ["CF", "Consumidor Final", "consumidor_final"])
-def test_facturas_y_notas_a_consumidor_final(tipo, condicion):
-    assert leyendas_consumidor(tipo, condicion, FECHA, AMBAS) == (
+@pytest.mark.parametrize("tipo", [1, 2, 3, 6, 7, 8, 11, 12, 13])
+def test_facturas_y_notas_abc(tipo):
+    assert leyendas_consumidor(tipo, FECHA, AMBAS) == (
         LEYENDA_CABA,
         LEYENDA_PBA,
     )
 
 
-@pytest.mark.parametrize(
-    "tipo,condicion",
-    [
-        (1, "CF"),
-        (2, "CF"),
-        (3, "CF"),
-        (19, "CF"),
-        (6, "Exento"),
-        (11, "RI"),
-        (13, "Monotributo"),
-        (6, None),
-        (6, "sin datos"),
-    ],
-)
-def test_no_inferir_consumo_por_letra_o_por_omision(tipo, condicion):
-    assert not leyendas_consumidor(tipo, condicion, FECHA, AMBAS)
+@pytest.mark.parametrize("tipo", [4, 5, 9, 10, 19, 51, 201])
+def test_otras_clases_y_documentos_quedan_fuera(tipo):
+    assert not leyendas_consumidor(tipo, FECHA, AMBAS)
 
 
 @pytest.mark.parametrize(
@@ -58,7 +44,7 @@ def test_no_inferir_consumo_por_letra_o_por_omision(tipo, condicion):
     ],
 )
 def test_vigencia_segun_fecha_del_documento(fecha, esperadas):
-    assert leyendas_consumidor(6, "CF", fecha, AMBAS) == esperadas
+    assert leyendas_consumidor(6, fecha, AMBAS) == esperadas
 
 
 @pytest.mark.parametrize(
@@ -109,7 +95,7 @@ def test_alcance_amplio_sin_duplicados(
         provincia_cliente=cliente,
         provincia_destino=destino,
     )
-    assert leyendas_consumidor(11, "CF", FECHA, zonas) == esperadas
+    assert leyendas_consumidor(11, FECHA, zonas) == esperadas
 
 
 def test_destino_opcional_respeta_payload_previo_y_no_acepta_contexto_interno():
