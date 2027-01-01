@@ -20,8 +20,8 @@ from tests.postgresql_harness import require_disposable_postgres_url
 from tests.test_lecturas_historicas import crear_historia, verificar_compactacion
 
 
-@pytest.mark.parametrize("batch", [False, True])
-async def test_postgresql_historia_concurrente_y_compactacion(monkeypatch, batch):
+@pytest.mark.parametrize("batch,tipo", [(False, 6), (True, 6), (False, 1)])
+async def test_postgresql_historia_concurrente_y_compactacion(monkeypatch, batch, tipo):
     url = require_disposable_postgres_url(purpose="lecturas históricas PF-04/PF-02")
     await _reset_schema(url)
     _run_alembic("upgrade", "head", url)
@@ -43,6 +43,15 @@ async def test_postgresql_historia_concurrente_y_compactacion(monkeypatch, batch
             await db.commit()
             if batch:
                 await verificar_compactacion(db, empresa, monkeypatch)
+            elif tipo == 1:
+                await crear_historia(
+                    db,
+                    empresa,
+                    monkeypatch,
+                    tipo_factura=1,
+                    condicion_receptor="RI",
+                    destino="CABA",
+                )
             else:
                 await crear_historia(db, empresa, monkeypatch)
         async with sesiones() as lector, sesiones() as escritor:
@@ -74,6 +83,8 @@ async def test_postgresql_historia_concurrente_y_compactacion(monkeypatch, batch
                 )
             )
             assert antes == await cargar_lecturas_historicas(reiniciado, comps)
+            if tipo == 1:
+                assert antes[comps[0].id].jurisdicciones_pdf.destino == "CABA"
             assert all(c.punto_venta.numero == 99 for c in comps)
             assert all(lectura.punto_venta_numero == 5 for lectura in antes.values())
             assert (

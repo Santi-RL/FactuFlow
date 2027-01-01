@@ -375,25 +375,22 @@ class PDFService:
         }
 
     def _leyendas_consumidor(self, comprobante, cliente, lectura):
-        condicion = self._get_snapshot_str(comprobante, "receptor_condicion_iva")
         zonas = lectura.jurisdicciones_pdf
-        # Sólo si el PDF antiguo ya usa la ficha. El valor de presentación
-        # por defecto de un snapshot incompleto nunca acredita consumo final.
+        # Sólo si el PDF antiguo ya usa la ficha del mismo emisor.
         if (
             lectura.cobertura == "ausente"
+            and zonas.receptor is None
             and not self._get_snapshot_str(comprobante, "receptor_razon_social")
             and cliente is not None
             and getattr(cliente, "empresa_id", None) is not None
             and cliente.empresa_id == getattr(comprobante, "empresa_id", None)
         ):
-            condicion = condicion or self._get_snapshot_str(cliente, "condicion_iva")
-            if zonas.receptor is None:
-                receptor = jurisdiccion_domicilio(
-                    getattr(cliente, "domicilio", None)
-                ) or jurisdiccion_provincia(getattr(cliente, "provincia", None))
-                zonas = zonas.model_copy(update={"receptor": receptor})
+            receptor = jurisdiccion_domicilio(
+                getattr(cliente, "domicilio", None)
+            ) or jurisdiccion_provincia(getattr(cliente, "provincia", None))
+            zonas = zonas.model_copy(update={"receptor": receptor})
         return leyendas_consumidor(
-            comprobante.tipo_comprobante, condicion, comprobante.fecha_emision, zonas
+            comprobante.tipo_comprobante, comprobante.fecha_emision, zonas
         )
 
     def _get_receptor_pdf(self, comprobante: Comprobante):

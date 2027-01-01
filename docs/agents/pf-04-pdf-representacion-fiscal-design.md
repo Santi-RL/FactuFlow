@@ -2,17 +2,19 @@
 
 ## Orientación al consumidor en CABA y PBA
 
-17/12/2026. Nivel 2. La [Ley 2.696, arts. 2 y 5](https://juristeca.jusbaires.gob.ar/compilacion-normativa-juristeca/ley-2696/)
+01/01/2027. Nivel 2. La [Ley 2.696, arts. 2 y 5](https://juristeca.jusbaires.gob.ar/compilacion-normativa-juristeca/ley-2696/)
 y la [Ley 13.987](https://www.argentina.gob.ar/normativa/provincial/ley-13987-123456789-0abc-defg-789-3100bvorpyel/actualizacion)
 exigen legibilidad y destaque en facturas y tickets a consumidor final.
 Se adopta el 31/07/2012 como referencia operativa para el 147, ante los
 distintos cómputos históricos de los 180 días, y el
 [21/11/2026 para el 148](https://www.gba.gob.ar/produccion/noticias/la_provincia_lanza_la_l%C3%ADnea_148_para_orientar_las_y_los_consumidores).
-La ampliación a notas y a receptor o destino fuera de la jurisdicción de
-emisión es una decisión preventiva del producto.
+Como criterio preventivo, FactuFlow extiende las leyendas a todas las condiciones
+de IVA, a las notas y a las jurisdicciones del receptor o destino. La condición
+tributaria por sí sola no determina el uso final del bien o servicio. Informar
+estos teléfonos no clasifica la operación como una relación de consumo.
 
-- Usar exclusivamente fecha de emisión, tipo B/C (factura, NC, ND) y condición
-  IVA explícita CF, con o sin identificación. Un renglón por jurisdicción
+- Usar la fecha de emisión y las jurisdicciones de cada factura, NC o ND A,
+  B o C, incluso en históricos sin condición de IVA. Un renglón por jurisdicción
   alcanzada, primero CABA y después PBA, debajo de totales y antes del QR.
 - Resolver la provincia del punto por su domicilio y en su defecto por el
   emisor. Usar el domicilio original del receptor o la provincia de una ficha
@@ -38,7 +40,7 @@ emisión es una decisión preventiva del producto.
 ### Persistencia y compatibilidad
 
 `presentacion.jurisdicciones_pdf_v1` conserva emisión, receptor y destino
-como CABA, PBA, otra provincia o dato ausente. Sólo se agrega en CF cuando
+como CABA, PBA, otra provincia o dato ausente. Sólo se agrega en A, B y C cuando
 aporta información adicional a la provincia del emisor y el domicilio del
 receptor. Tiene el mismo hash y las mismas comprobaciones de pertenencia del
 documento que lo contiene. El destino opcional de la API individual participa
@@ -48,14 +50,14 @@ La API de notas sin alcance y las notas sobre facturas externas utilizan los
 datos de la nota. No se agregan campos a Excel ni al formulario.
 
 En una continuación individual previa a ARCA o una confirmación de duplicado,
-recuperar el contexto de la nota guiada CF únicamente desde un original local
+recuperar el contexto de toda nota guiada únicamente desde un original local
 verificable antes de reclamar la operación. No repetir la consulta de una
 factura externa ni intervenir en la devolución de resultados definitivos.
 
 Si el PDF histórico sin evidencia ni nombre original ya muestra la ficha
-vinculada del mismo emisor, usar también su provincia y condición IVA explícita
-cuando falten en el comprobante. Esa ficha puede cambiar. Nunca usar la
-etiqueta visual predeterminada de consumidor final para decidir la leyenda.
+vinculada del mismo emisor, usar su domicilio o provincia cuando falte la
+jurisdicción del receptor. Esa ficha puede cambiar. Con evidencia anterior
+sin el campo opcional, no completar un destino desconocido con datos actuales.
 
 No se migran columnas ni se reescriben documentos previos. La versión anterior
 del lector estricto rechaza el campo nuevo. Para volver atrás una vez que haya

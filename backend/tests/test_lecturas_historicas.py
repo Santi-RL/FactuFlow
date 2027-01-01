@@ -53,6 +53,7 @@ async def crear_historia(
     batch=False,
     terminar_operacion=False,
     condicion_receptor="CF",
+    tipo_factura=6,
     domicilio_punto=None,
     cliente_id=None,
     destino=None,
@@ -78,6 +79,10 @@ async def crear_historia(
     ]
     for request in requests:
         request.condicion_iva = condicion_receptor
+        request.tipo_comprobante = tipo_factura
+        if tipo_factura == 1:
+            request.tipo_documento = 80
+            request.numero_documento = "20123456786"
     requests[0].cliente_id = cliente_id
     requests[0].provincia_destino = destino
     operacion, contexto, metadata = await _crear_operacion_rece_sintetica(
@@ -226,12 +231,44 @@ def test_lectura_anterior_usa_el_domicilio_congelado(evidencia):
     )
 
 
+async def test_factura_a_anterior_sin_jurisdicciones_usa_la_provincia_original(
+    db_session, test_empresa, monkeypatch
+):
+    test_empresa.provincia = "CABA"
+    comps, punto = await crear_historia(
+        db_session, test_empresa, monkeypatch, tipo_factura=1, condicion_receptor="RI"
+    )
+    comp = comps[0]
+    intento = await db_session.scalar(
+        select(Intento).where(Intento.comprobante_id == comp.id)
+    )
+    original = intento.evidencia_json, intento.evidencia_hash
+    assert "jurisdicciones_pdf_v1" not in json.loads(original[0])["presentacion"]
+    test_empresa.provincia = "Córdoba"
+    punto.domicilio = "Local, Mendoza"
+    await db_session.commit()
+
+    lectura = (await cargar_lecturas_historicas(db_session, comps))[comp.id]
+    pdf = await PDFService().generar_pdf_comprobante(comp, test_empresa, lectura)
+    texto = " ".join(PdfReader(BytesIO(pdf)).pages[0].extract_text().split())
+    assert texto.count(LEYENDA_CABA) == 1
+    assert comp.receptor_condicion_iva == "RI"
+    assert (intento.evidencia_json, intento.evidencia_hash) == original
+
+
+@pytest.mark.parametrize("tipo,condicion", [(6, "CF"), (1, "RI")])
 async def test_destino_por_documento_en_preview_descarga_y_zip(
-    db_session, test_empresa, monkeypatch, client, auth_headers
+    db_session, test_empresa, monkeypatch, client, auth_headers, tipo, condicion
 ):
     test_empresa.provincia = "Córdoba"
     comps, _ = await crear_historia(
-        db_session, test_empresa, monkeypatch, batch=True, destino="CABA"
+        db_session,
+        test_empresa,
+        monkeypatch,
+        batch=True,
+        destino="CABA",
+        tipo_factura=tipo,
+        condicion_receptor=condicion,
     )
     ids = [comp.id for comp in comps]
 
@@ -260,8 +297,9 @@ async def test_destino_por_documento_en_preview_descarga_y_zip(
 
 
 @pytest.mark.parametrize("batch", [False, True])
+@pytest.mark.parametrize("condicion", ["CF", "Exento"])
 async def test_jurisdicciones_congeladas_por_comprobante(
-    db_session, test_empresa, monkeypatch, batch
+    db_session, test_empresa, monkeypatch, batch, condicion
 ):
     test_empresa.provincia = "Córdoba"
     cliente = Cliente(
@@ -269,7 +307,7 @@ async def test_jurisdicciones_congeladas_por_comprobante(
         razon_social="Cliente sintético",
         tipo_documento="DNI",
         numero_documento="00.123.456",
-        condicion_iva="CF",
+        condicion_iva=condicion,
         provincia="Buenos Aires",
     )
     db_session.add(cliente)
@@ -279,6 +317,7 @@ async def test_jurisdicciones_congeladas_por_comprobante(
         test_empresa,
         monkeypatch,
         batch=batch,
+        condicion_receptor=condicion,
         domicilio_punto="Local 1 - CABA",
         cliente_id=cliente.id,
         destino="Mendoza",

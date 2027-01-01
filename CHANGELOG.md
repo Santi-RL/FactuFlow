@@ -18,6 +18,11 @@ Reglas vigentes desde 2026-05-22:
 
 ## [Unreleased]
 
+- Los PDF de facturas y notas de crédito y débito A, B y C incluyen el 147 de
+  CABA y el 148 de la provincia de Buenos Aires según la fecha y las jurisdicciones
+  de cada comprobante, cualquiera sea la condición frente al IVA del receptor.
+  El cambio también se aplica al volver a descargar un comprobante existente.
+
 ## [0.3.20] - 31/12/2026
 
 Publicada sobre `4fb2566f9f96591849316625447b01460727bb04`.

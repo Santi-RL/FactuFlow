@@ -115,7 +115,7 @@ class TestPDFService:
             (1, None, None, True),
             (2, None, None, False),
             (1, "Original", None, False),
-            (1, None, "Exento", False),
+            (1, None, "Exento", True),
         ],
     )
     def test_ficha_legacy_solo_si_el_pdf_ya_la_usa_y_es_propia(
@@ -161,10 +161,17 @@ class TestPDFService:
     @pytest.mark.parametrize(
         "tipo,documento,condicion,cantidad",
         [
+            (1, 80, "RI", 1),
+            (2, 80, "Monotributo", 30),
+            (3, 80, "RI", 1),
             (6, 99, "CF", 1),
             (13, 96, "Consumidor Final", 1),
             (7, 80, "CF", 30),
             (6, 96, "Exento", 1),
+            (8, 80, "Exento", 1),
+            (11, 80, "RI", 1),
+            (12, 80, "Monotributo", 1),
+            (11, 96, None, 1),
         ],
     )
     def test_leyendas_despues_del_total_y_antes_del_qr(
@@ -186,7 +193,7 @@ class TestPDFService:
         comp.receptor_numero_documento = {99: "0", 96: "12345678", 80: "20123456789"}[
             documento
         ]
-        comp.receptor_razon_social = "Consumidor Final"
+        comp.receptor_razon_social = "Receptor sintético"
         comp.receptor_condicion_iva = condicion
         comp.receptor_domicilio = "Calle 2, CABA"
         comp.items = [
@@ -208,17 +215,14 @@ class TestPDFService:
         for pagina in paginas[:-1]:
             assert "Teléfono Gratuito" not in pagina.extract_text()
             assert "Línea 148" not in pagina.extract_text()
-        if condicion == "Exento":
-            assert LEYENDA_CABA not in texto and LEYENDA_PBA not in texto
-        else:
-            assert texto.count(LEYENDA_CABA) == texto.count(LEYENDA_PBA) == 1
-            assert (
-                texto.index("Importe Total")
-                < texto.index(LEYENDA_CABA)
-                < texto.index(LEYENDA_PBA)
-                < texto.index("CAE N")
-            )
-            assert paginas[-1].images
+        assert texto.count(LEYENDA_CABA) == texto.count(LEYENDA_PBA) == 1
+        assert (
+            texto.index("Importe Total")
+            < texto.index(LEYENDA_CABA)
+            < texto.index(LEYENDA_PBA)
+            < texto.index("CAE N")
+        )
+        assert paginas[-1].images
 
     @pytest.mark.parametrize("tipo,cantidad", [(6, 13), (1, 75)])
     def test_paginacion_de_factura_extensa_sin_leyendas(
